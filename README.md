@@ -21,6 +21,14 @@ Then open:
 
 Press Ctrl+C to stop.
 
+### Try a scan without an AWS account
+
+Your laptop also runs a pretend AWS account with sample waste in it. It is free, and nothing leaves your laptop.
+
+1. Sign up, then choose **Connect AWS account**.
+2. Skip the AWS steps and paste this role: `arn:aws:iam::123456789012:role/CloudCostGuardScan`
+3. Choose **Check connection**, then go to your dashboard. The scan takes about 20 seconds.
+
 ## Run the API tests
 
 With the app running, in a second terminal:

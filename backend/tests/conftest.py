@@ -10,7 +10,12 @@ from psycopg import sql
 # This has to happen before anything imports the app.
 MAIN_DB = os.environ["DB_NAME"]
 TEST_DB = os.environ["DB_NAME"] = f"{MAIN_DB}_test"
-os.environ.update(SMTP_HOST="email.invalid", EMAIL_FROM="test@example.com", COOKIE_SECURE="true")
+os.environ.update(
+    SMTP_HOST="email.invalid",
+    EMAIL_FROM="test@example.com",
+    COOKIE_SECURE="true",
+    SCANNER_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/scanner",
+)
 
 from fastapi.testclient import TestClient
 

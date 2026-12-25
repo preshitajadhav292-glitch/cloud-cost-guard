@@ -1,10 +1,11 @@
 # Runs the whole app on your laptop: docker compose up --build
 
-# Shared by the two services that run the backend code.
+# Shared by the services that run the backend code.
 x-backend: &backend
-  build: ./backend
+  build:
+    context: ./backend
   image: cloud-cost-guard-backend
-  environment:
+  environment: &backend-env
     DB_HOST: db
     DB_USER: ${POSTGRES_USER}
     DB_PASSWORD: ${POSTGRES_PASSWORD}
@@ -15,6 +16,7 @@ x-backend: &backend
     SMTP_PORT: "1025"
     SMTP_TLS: "false"
     EMAIL_FROM: Cloud Cost Guard <hello@localhost.test>
+    SCANNER_PRINCIPAL_ARN: arn:aws:iam::123456789012:user/ccg-scanner
 
 services:
   db:
@@ -53,6 +55,31 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  fake-aws:                                # a pretend AWS account with sample waste in it
+    build:
+      context: ./backend
+      target: fake-aws
+    environment: *backend-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:5000/moto-api/')"]
+      interval: 5s
+      retries: 20
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scan-worker:                             # does the scans; the only service with AWS keys
+    <<: *backend
+    command: ["python", "-m", "app.workers.scan"]
+    environment:
+      <<: *backend-env
+      AWS_ENDPOINT_URL: http://fake-aws:5000   # talk to the pretend AWS, never the real one
+      AWS_ACCESS_KEY_ID: fake
+      AWS_SECRET_ACCESS_KEY: fake
+    depends_on:
+      fake-aws:
+        condition: service_healthy
 
   web:
     build: ./frontend

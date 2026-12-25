@@ -1,11 +1,16 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, FetchedValue, ForeignKey, LargeBinary, Text
-from sqlalchemy.dialects.postgresql import CITEXT, ENUM
+from sqlalchemy import DateTime, FetchedValue, ForeignKey, LargeBinary, Numeric, Text
+from sqlalchemy.dialects.postgresql import CITEXT, ENUM, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 Timestamp = DateTime(timezone=True)
+
+
+def _enum(name: str, *values: str) -> ENUM:
+    return ENUM(*values, name=name, create_type=False)
 
 
 class Base(DeclarativeBase):
@@ -20,7 +25,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text)
     full_name: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(
-        ENUM("user", "admin", name="user_role", create_type=False), server_default=FetchedValue()
+        _enum("user_role", "user", "admin"), server_default=FetchedValue()
     )
     email_verified_at: Mapped[datetime | None] = mapped_column(Timestamp)
     alerts_enabled: Mapped[bool] = mapped_column(server_default=FetchedValue())
@@ -53,3 +58,85 @@ class Attempt(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     key: Mapped[str] = mapped_column(Text)
     at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+
+
+class AwsConnection(Base):
+    __tablename__ = "aws_connections"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    aws_account_id: Mapped[str | None] = mapped_column(Text)
+    external_id: Mapped[str] = mapped_column(Text)
+    scan_role_arn: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        _enum("connection_status", "pending", "active", "failed", "disconnected"),
+        server_default=FetchedValue(),
+    )
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+
+
+class FxRate(Base):
+    __tablename__ = "fx_rates"
+
+    rate_date: Mapped[date] = mapped_column(primary_key=True)
+    usd_to_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4))
+    source: Mapped[str] = mapped_column(Text)
+
+
+class PriceCache(Base):
+    __tablename__ = "price_cache"
+
+    region: Mapped[str] = mapped_column(Text, primary_key=True)
+    item: Mapped[str] = mapped_column(Text, primary_key=True)
+    usd: Mapped[Decimal] = mapped_column(Numeric(14, 8))
+    fetched_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+
+
+class Scan(Base):
+    """One scan of one AWS account. Rows with status 'queued' are also the to-do list."""
+
+    __tablename__ = "scans"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("aws_connections.id"))
+    trigger: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        _enum("scan_status", "queued", "running", "succeeded", "partial", "failed"),
+        server_default=FetchedValue(),
+    )
+    attempts: Mapped[int] = mapped_column(server_default=FetchedValue())
+    queued_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+    started_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    finished_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    region_errors: Mapped[dict] = mapped_column(JSONB, server_default=FetchedValue())
+
+
+class Finding(Base):
+    __tablename__ = "findings"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("aws_connections.id"))
+    rule: Mapped[str] = mapped_column(
+        _enum(
+            "waste_rule",
+            "idle_ec2",
+            "unattached_ebs",
+            "unused_eip",
+            "old_snapshot",
+            "oversized_ec2",
+        )
+    )
+    region: Mapped[str] = mapped_column(Text)
+    resource_id: Mapped[str] = mapped_column(Text)
+    resource_name: Mapped[str | None] = mapped_column(Text)
+    monthly_cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 4))
+    is_upper_bound: Mapped[bool] = mapped_column(server_default=FetchedValue())
+    evidence: Mapped[dict] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(
+        _enum("finding_status", "open", "dismissed", "resolved", "cleaned"),
+        server_default=FetchedValue(),
+    )
+    first_seen_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+    last_seen_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+    closed_at: Mapped[datetime | None] = mapped_column(Timestamp)

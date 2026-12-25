@@ -1,0 +1,45 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Lets Cloud Cost Guard read, but never change, what is running in this AWS account.
+
+Parameters:
+  ExternalId:
+    Type: String
+    Default: "{external_id}"
+    Description: Your own code from Cloud Cost Guard. Leave it as it is.
+
+Resources:
+  ScanRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CloudCostGuardScan
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: "{scanner_principal_arn}"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      Policies:
+        - PolicyName: ReadOnlyScan
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeRegions
+                  - ec2:DescribeInstances
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeSnapshots
+                  - ec2:DescribeImages
+                  - cloudwatch:GetMetricStatistics
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Description: Paste this into Cloud Cost Guard.
+    Value: !GetAtt ScanRole.Arn

@@ -6,6 +6,8 @@
   --orange: #fa6a26;
   --line: #8a8058;
   --danger: #b3261e;
+  --soft: #fff0c4;
+  --rule: #ead9a8;
   --glow: linear-gradient(160deg, #fff6d2 0%, #ffe9a9 55%, #ffd97c 100%);
 
   color: var(--ink);
@@ -124,8 +126,7 @@ form {
   background: var(--glow);
 }
 
-.hero header img,
-.page header img {
+.hero header img {
   width: min(280px, 60vw);
 }
 
@@ -203,17 +204,218 @@ form {
 
 /* Logged-in pages */
 
-.page header {
+.member-bar,
+.totals,
+.strip,
+.content {
+  padding-inline: max(1.5rem, (100% - 1110px) / 2);
+}
+
+.member-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem clamp(1.5rem, 6vw, 5rem);
+  padding-block: 0.75rem;
+  background: var(--soft);
+}
+
+.member-bar img {
+  width: min(260px, 55vw);
+}
+
+.content {
+  display: grid;
+  gap: 1.5rem;
+  padding-block: 2.25rem 4rem;
+}
+
+.link {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+/* Dashboard */
+
+.totals {
+  padding-block: 2rem 2.25rem;
   background: var(--glow);
 }
 
-.page main {
+.totals h1 {
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.totals strong {
+  font-size: clamp(3.4rem, 9vw, 5.75rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.5rem;
+  padding-block: 0.4rem;
+  background: var(--soft);
+}
+
+.strip > :first-child {
+  margin-right: auto;
+}
+
+.content h2 {
+  margin-bottom: 0.4rem;
+  font-size: 1.875rem;
+}
+
+.findings {
+  padding: 0;
+  list-style: none;
+}
+
+.findings li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.9rem 1.75rem;
+  padding: 1.4rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.findings h3 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.about {
+  flex: 999 1 420px;
+  min-width: 0;
   display: grid;
-  gap: 1rem;
-  padding: 3rem clamp(1.5rem, 6vw, 5rem);
+  gap: 0.4rem;
+}
+
+.about p {
+  max-width: 40em;
+  overflow-wrap: anywhere;
+}
+
+.cost {
+  flex: 1 1 170px;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.bar {
+  height: 8px;
+  margin-top: 0.6rem;
+  border-radius: 4px;
+  background: #ffe3bf;
+}
+
+.bar div {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--orange);
+}
+
+/* Connect page */
+
+.steps {
+  max-width: 44rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > li {
+  position: relative;
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+  padding: 1.75rem 0 1.75rem 3.75rem;
+  border-top: 1px solid var(--rule);
+  counter-increment: step;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 1.75rem;
+  left: 0;
+  width: 2.5rem;
+  border-radius: 8px;
+  background: var(--teal);
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 2.5rem;
+  text-align: center;
+}
+
+.steps h2 {
+  margin: 0;
+  padding-top: 0.35rem;
+  font-size: 1.5rem;
+}
+
+.steps form {
+  width: 100%;
+  justify-items: start;
+}
+
+.steps .field {
+  width: 100%;
+}
+
+.steps ol {
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
+.steps ol li {
+  margin-bottom: 0.5rem;
+}
+
+code {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  max-width: 44rem;
+  padding: 1.5rem;
+  border-radius: 14px;
+  background: var(--soft);
+}
+
+.note h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.375rem;
+}
+
+.note ul {
+  padding-left: 1.25rem;
 }

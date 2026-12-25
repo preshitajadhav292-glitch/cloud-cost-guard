@@ -36,6 +36,18 @@ export const forgotPassword = (email) => request('POST', '/auth/forgot-password'
 export const resetPassword = (token, password) =>
   request('POST', '/auth/reset-password', { token, password })
 
+export const getDashboard = () => request('GET', '/dashboard')
+export const startConnection = () => request('POST', '/connections')
+export const getConnection = (id) => request('GET', `/connections/${id}`)
+export const verifyConnection = (id, details) =>
+  request('POST', `/connections/${id}/verify`, details)
+export const scanNow = (id) => request('POST', `/connections/${id}/scans`)
+export const disconnect = (id) => request('DELETE', `/connections/${id}`)
+export const roleFileUrl = (id) => `${API_URL}/connections/${id}/template`
+
+export const dismissFinding = (id) => request('POST', `/findings/${id}/dismiss`)
+export const reopenFinding = (id) => request('POST', `/findings/${id}/reopen`)
+
 export async function getMe() {
   try {
     return await request('GET', '/me')

@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
 import { getMe } from './api/client.js'
 import AccountLayout from './components/AccountLayout.jsx'
+import MemberLayout from './components/MemberLayout.jsx'
+import Connect from './pages/Connect.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Landing from './pages/Landing.jsx'
@@ -29,7 +31,10 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing user={user} />} />
-        <Route path="/dashboard" element={<Dashboard user={user} onLogout={forgetUser} />} />
+        <Route element={<MemberLayout user={user} onLogout={forgetUser} />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/connect" element={<Connect />} />
+        </Route>
         <Route element={<AccountLayout />}>
           <Route path="/signup" element={<Signup />} />
           <Route path="/login" element={<Login user={user} onLogin={setUser} />} />

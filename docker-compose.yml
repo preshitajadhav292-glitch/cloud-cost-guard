@@ -1,4 +1,21 @@
 # Runs the whole app on your laptop: docker compose up --build
+
+# Shared by the two services that run the backend code.
+x-backend: &backend
+  build: ./backend
+  image: cloud-cost-guard-backend
+  environment:
+    DB_HOST: db
+    DB_USER: ${POSTGRES_USER}
+    DB_PASSWORD: ${POSTGRES_PASSWORD}
+    DB_NAME: ${POSTGRES_DB}
+    FRONTEND_ORIGIN: http://localhost:5173
+    COOKIE_SECURE: "false"               # the laptop has no HTTPS
+    SMTP_HOST: mail
+    SMTP_PORT: "1025"
+    SMTP_TLS: "false"
+    EMAIL_FROM: Cloud Cost Guard <hello@localhost.test>
+
 services:
   db:
     image: postgres:16-alpine
@@ -14,22 +31,28 @@ services:
       timeout: 3s
       retries: 20
 
+  mail:                                    # catches every email, so nothing is really sent
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"              # read the caught emails here
+
+  migrate:                                 # creates or updates the tables, then stops
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
-    build: ./backend
-    environment:
-      DB_HOST: db
-      DB_USER: ${POSTGRES_USER}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_NAME: ${POSTGRES_DB}
-      FRONTEND_ORIGIN: http://localhost:5173
+    <<: *backend
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     volumes:
       - ./backend/app:/srv/app:ro          # code edits show up without a rebuild
     ports:
       - "127.0.0.1:8000:8000"              # reachable from this laptop only
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build: ./frontend

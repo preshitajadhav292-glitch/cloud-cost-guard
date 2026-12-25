@@ -10,7 +10,16 @@ class Settings(BaseSettings):
     db_user: str
     db_password: SecretStr
     db_name: str
+
     frontend_origin: str
+    cookie_secure: bool = True  # only the laptop setup turns this off, because it has no HTTPS
+
+    smtp_host: str
+    smtp_port: int = 587
+    smtp_tls: bool = True
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    email_from: str
 
 
 settings = Settings()

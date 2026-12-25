@@ -1,29 +1,44 @@
 import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
-import { getReadiness } from './api/client.js'
-
-const MESSAGES = {
-  checking: 'Checking the server…',
-  ready: 'The API and database are running.',
-  down: 'The API or database is not answering.',
-}
+import { getMe } from './api/client.js'
+import AccountLayout from './components/AccountLayout.jsx'
+import Dashboard from './pages/Dashboard.jsx'
+import ForgotPassword from './pages/ForgotPassword.jsx'
+import Landing from './pages/Landing.jsx'
+import Login from './pages/Login.jsx'
+import ResetPassword from './pages/ResetPassword.jsx'
+import Signup from './pages/Signup.jsx'
+import VerifyEmail from './pages/VerifyEmail.jsx'
 
 export default function App() {
-  const [status, setStatus] = useState('checking')
+  const [user, setUser] = useState(null)
+  const [checking, setChecking] = useState(true)
 
   useEffect(() => {
-    getReadiness()
-      .then(() => setStatus('ready'))
-      .catch(() => setStatus('down'))
+    getMe()
+      .then(setUser)
+      .catch(() => {}) // server down: show the site as logged out; forms explain the problem
+      .finally(() => setChecking(false))
   }, [])
 
+  if (checking) return <p className="loading">Loading…</p>
+
+  const forgetUser = () => setUser(null)
   return (
-    <main>
-      <h1>Cloud Cost Guard</h1>
-      <p>Finds AWS resources you are paying for but not using, and shows the waste in rupees.</p>
-      <p className={`status ${status}`} role="status">
-        {MESSAGES[status]}
-      </p>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Landing user={user} />} />
+        <Route path="/dashboard" element={<Dashboard user={user} onLogout={forgetUser} />} />
+        <Route element={<AccountLayout />}>
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/login" element={<Login user={user} onLogin={setUser} />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword onReset={forgetUser} />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   )
 }

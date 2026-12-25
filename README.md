@@ -13,7 +13,13 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Then open http://localhost:5173. The API is at http://localhost:8000/docs. Press Ctrl+C to stop.
+Then open:
+
+- http://localhost:5173 for the website
+- http://localhost:8025 for the emails it sends (they stay on your laptop)
+- http://localhost:8000/docs for the API
+
+Press Ctrl+C to stop.
 
 ## Run the API tests
 

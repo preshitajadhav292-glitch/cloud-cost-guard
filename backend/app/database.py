@@ -1,4 +1,9 @@
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends
 from sqlalchemy import URL, create_engine
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import settings
 
@@ -14,3 +19,14 @@ engine = create_engine(
     pool_pre_ping=True,  # replace connections that died, e.g. after a database restart
     connect_args={"connect_timeout": 3},
 )
+
+new_session = sessionmaker(engine)
+
+
+def get_db() -> Iterator[Session]:
+    """One database session per request."""
+    with new_session() as db:
+        yield db
+
+
+Db = Annotated[Session, Depends(get_db)]

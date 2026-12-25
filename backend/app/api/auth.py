@@ -1,0 +1,190 @@
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+
+from app.config import settings
+from app.database import Db
+from app.models import EmailToken, User, UserSession
+from app.services import emails, tokens
+from app.services.attempts import check_attempts, clear_attempts
+from app.services.passwords import hash_password, password_matches
+
+router = APIRouter()
+
+COOKIE = "session"
+NewPassword = Annotated[str, Field(min_length=10, max_length=128)]
+Token = Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class SignupIn(BaseModel):
+    full_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+    email: EmailStr
+    password: NewPassword
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: Annotated[str, Field(max_length=128)]
+
+
+class EmailIn(BaseModel):
+    email: EmailStr
+
+
+class TokenIn(BaseModel):
+    token: Token
+
+
+class ResetPasswordIn(BaseModel):
+    token: Token
+    password: NewPassword
+
+
+class Message(BaseModel):
+    message: str
+
+
+class UserOut(BaseModel):
+    """What the website may see. The password hash is never in here."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    full_name: str
+    role: str
+    alerts_enabled: bool
+
+
+def get_current_user(db: Db, session: Annotated[str | None, Cookie()] = None) -> User:
+    user = tokens.find_session_user(db, session) if session else None
+    if not user:
+        raise HTTPException(401, "Please log in.")
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def _cookie_options() -> dict:
+    # httponly: page scripts cannot read it. samesite: other websites cannot send it for you.
+    return {"httponly": True, "secure": settings.cookie_secure, "samesite": "lax", "path": "/"}
+
+
+def _ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+@router.post("/auth/signup", status_code=202)
+def signup(body: SignupIn, request: Request, db: Db, background: BackgroundTasks) -> Message:
+    check_attempts(db, f"signup-ip:{_ip(request)}", limit=20)
+    check_attempts(db, f"email:{body.email.lower()}", limit=5)
+
+    # The reply is the same for new and existing emails, so it does not reveal who has an account.
+    reply = Message(message="Check your email for a link to finish signing up.")
+    password_hash = hash_password(body.password)
+    user = User(email=body.email, full_name=body.full_name, password_hash=password_hash)
+    db.add(user)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(User).where(User.email == body.email))
+        if existing and existing.email_verified_at:
+            background.add_task(emails.send_already_registered, existing.email)
+            return reply
+        if not existing:
+            raise
+        # Never confirmed, so whoever owns the inbox may start again with their own details.
+        existing.full_name = body.full_name
+        existing.password_hash = password_hash
+        db.execute(delete(EmailToken).where(EmailToken.user_id == existing.id))
+        user = existing
+
+    token = tokens.create_email_token(db, user.id, "verify_email")
+    db.commit()
+    background.add_task(emails.send_verify_email, user.email, token)
+    return reply
+
+
+@router.post("/auth/verify-email")
+def verify_email(body: TokenIn, db: Db) -> Message:
+    user = tokens.use_email_token(db, body.token, "verify_email")
+    if not user:
+        raise HTTPException(400, "This link has expired or was already used.")
+    user.email_verified_at = user.email_verified_at or datetime.now(UTC)
+    db.commit()
+    return Message(message="Your email is confirmed. You can log in now.")
+
+
+@router.post("/auth/login")
+def login(body: LoginIn, request: Request, response: Response, db: Db) -> UserOut:
+    ip = _ip(request)
+    account_key = f"login:{ip}:{body.email.lower()}"
+    check_attempts(db, f"login-ip:{ip}", limit=50)
+    check_attempts(db, account_key, limit=5)
+
+    user = db.scalar(select(User).where(User.email == body.email))
+    if not password_matches(body.password, user.password_hash if user else None):
+        raise HTTPException(401, "Wrong email or password.")
+    if not user.email_verified_at:
+        raise HTTPException(403, "Please confirm your email first. Sign up again for a new link.")
+
+    clear_attempts(db, account_key)
+    token = tokens.create_session(db, user.id)
+    db.commit()
+    max_age = int(tokens.SESSION_LIFETIME.total_seconds())
+    response.set_cookie(COOKIE, token, max_age=max_age, **_cookie_options())
+    return UserOut.model_validate(user)
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(response: Response, db: Db, session: Annotated[str | None, Cookie()] = None) -> None:
+    if session:
+        tokens.delete_session(db, session)
+        db.commit()
+    response.delete_cookie(COOKIE, **_cookie_options())
+
+
+@router.post("/auth/forgot-password", status_code=202)
+def forgot_password(
+    body: EmailIn, request: Request, db: Db, background: BackgroundTasks
+) -> Message:
+    check_attempts(db, f"forgot-ip:{_ip(request)}", limit=20)
+    check_attempts(db, f"email:{body.email.lower()}", limit=5)
+
+    user = db.scalar(select(User).where(User.email == body.email))
+    if user and user.email_verified_at:
+        token = tokens.create_email_token(db, user.id, "reset_password")
+        db.commit()
+        background.add_task(emails.send_reset_password, user.email, token)
+    return Message(message="If this email has an account, a reset link is on its way.")
+
+
+@router.post("/auth/reset-password")
+def reset_password(body: ResetPasswordIn, db: Db) -> Message:
+    user = tokens.use_email_token(db, body.token, "reset_password")
+    if not user:
+        raise HTTPException(400, "This link has expired or was already used.")
+    user.password_hash = hash_password(body.password)
+    # Log out everywhere and cancel other reset links, in case someone else had access.
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    db.execute(
+        update(EmailToken)
+        .where(EmailToken.user_id == user.id, EmailToken.used_at.is_(None))
+        .values(used_at=datetime.now(UTC))
+    )
+    db.commit()
+    return Message(message="Your password is changed. Please log in.")
+
+
+@router.get("/me")
+def me(user: CurrentUser) -> UserOut:
+    return UserOut.model_validate(user)

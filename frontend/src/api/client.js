@@ -1,7 +1,46 @@
-const API_URL = import.meta.env.VITE_API_URL
+const API_URL = `${import.meta.env.VITE_API_URL}/api/v1`
 
-export async function getReadiness() {
-  const response = await fetch(`${API_URL}/readyz`)
-  if (!response.ok) throw new Error(`API answered ${response.status}`)
-  return response.json()
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request(method, path, body) {
+  let response
+  try {
+    response = await fetch(API_URL + path, {
+      method,
+      credentials: 'include', // send the login cookie
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new ApiError('We cannot reach the server. Please try again in a minute.', 0)
+  }
+  if (response.status === 204) return null
+
+  const data = await response.json().catch(() => ({}))
+  if (response.ok) return data
+  if (typeof data.detail === 'string') throw new ApiError(data.detail, response.status)
+  if (response.status === 422) throw new ApiError('Please check the details and try again.', 422)
+  throw new ApiError('Something went wrong on our side. Please try again.', response.status)
+}
+
+export const signup = (details) => request('POST', '/auth/signup', details)
+export const verifyEmail = (token) => request('POST', '/auth/verify-email', { token })
+export const login = (details) => request('POST', '/auth/login', details)
+export const logout = () => request('POST', '/auth/logout')
+export const forgotPassword = (email) => request('POST', '/auth/forgot-password', { email })
+export const resetPassword = (token, password) =>
+  request('POST', '/auth/reset-password', { token, password })
+
+export async function getMe() {
+  try {
+    return await request('GET', '/me')
+  } catch (error) {
+    if (error.status === 401) return null // not logged in
+    throw error
+  }
 }

@@ -1,0 +1,160 @@
+import re
+import secrets
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, StringConstraints
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.auth import CurrentUser
+from app.aws.access import scan_role_template
+from app.database import Db
+from app.models import AwsConnection, Finding, Scan
+from app.scanner.queue import ACTIVE, queue_scan
+
+router = APIRouter()
+
+# Our own identity may only borrow roles whose name starts this way, so other roles cannot work.
+ROLE_ARN = re.compile(r"arn:aws:iam::(\d{12}):role/CloudCostGuard[\w+=,.@-]*", re.ASCII)
+
+
+class RoleIn(BaseModel):
+    role_arn: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class ScanOut(BaseModel):
+    status: str
+    queued_at: datetime
+    finished_at: datetime | None
+    has_errors: bool
+
+
+class ConnectionOut(BaseModel):
+    id: uuid.UUID
+    aws_account_id: str | None
+    external_id: str
+    status: str
+    last_error: str | None
+    last_scan: ScanOut | None
+
+
+def _describe(db: Session, connection: AwsConnection) -> ConnectionOut:
+    scan = db.scalar(
+        select(Scan)
+        .where(Scan.connection_id == connection.id)
+        .order_by(Scan.queued_at.desc())
+        .limit(1)
+    )
+    return ConnectionOut(
+        id=connection.id,
+        aws_account_id=connection.aws_account_id,
+        external_id=connection.external_id,
+        status=connection.status,
+        last_error=connection.last_error,
+        last_scan=scan
+        and ScanOut(
+            status=scan.status,
+            queued_at=scan.queued_at,
+            finished_at=scan.finished_at,
+            has_errors=bool(scan.region_errors),
+        ),
+    )
+
+
+def _my_connections(user: CurrentUser):
+    return select(AwsConnection).where(
+        AwsConnection.user_id == user.id, AwsConnection.status != "disconnected"
+    )
+
+
+def get_my_connection(connection_id: uuid.UUID, user: CurrentUser, db: Db) -> AwsConnection:
+    """Someone else's account gives 404, the same as one that does not exist."""
+    connection = db.scalar(_my_connections(user).where(AwsConnection.id == connection_id))
+    if not connection:
+        raise HTTPException(404, "AWS account not found.")
+    return connection
+
+
+MyConnection = Annotated[AwsConnection, Depends(get_my_connection)]
+
+
+@router.post("/connections", status_code=201)
+def start_connection(user: CurrentUser, db: Db) -> ConnectionOut:
+    """Start connecting an account. An unfinished one is continued instead of starting again."""
+    db.refresh(user, with_for_update=True)  # two clicks at once must not start two connections
+    unfinished = _my_connections(user).where(AwsConnection.status != "active")
+    connection = db.scalar(unfinished.limit(1))
+    if not connection:
+        connection = AwsConnection(user_id=user.id, external_id=f"ccg-{secrets.token_hex(16)}")
+        db.add(connection)
+        db.commit()
+    return _describe(db, connection)
+
+
+@router.get("/connections")
+def list_connections(user: CurrentUser, db: Db) -> list[ConnectionOut]:
+    connections = db.scalars(_my_connections(user).order_by(AwsConnection.created_at)).all()
+    return [_describe(db, connection) for connection in connections]
+
+
+@router.get("/connections/{connection_id}")
+def get_connection(connection: MyConnection, db: Db) -> ConnectionOut:
+    return _describe(db, connection)
+
+
+@router.get("/connections/{connection_id}/template")
+def download_template(connection: MyConnection) -> Response:
+    return Response(
+        scan_role_template(connection),
+        media_type="application/yaml",
+        headers={"Content-Disposition": 'attachment; filename="scan-role.yaml"'},
+    )
+
+
+@router.post("/connections/{connection_id}/verify", status_code=202)
+def verify_connection(body: RoleIn, connection: MyConnection, db: Db) -> ConnectionOut:
+    """Save the role. The worker then tests it and scans, because the API holds no AWS keys."""
+    match = ROLE_ARN.fullmatch(body.role_arn)
+    if not match:
+        raise HTTPException(
+            400, "That does not look right. It should end with :role/CloudCostGuardScan"
+        )
+    if connection.status == "active" or db.scalar(
+        select(Scan.id).where(Scan.connection_id == connection.id, ACTIVE)
+    ):
+        raise HTTPException(409, "This role is already connected or still being checked.")
+    if connection.aws_account_id != match.group(1) and db.scalar(
+        select(Finding.id).where(Finding.connection_id == connection.id).limit(1)
+    ):
+        raise HTTPException(409, "That is a different AWS account. Connect it separately.")
+    connection.scan_role_arn = body.role_arn
+    connection.aws_account_id = match.group(1)
+    connection.status = "pending"
+    connection.last_error = None
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "You have already connected this AWS account.") from None
+    queue_scan(db, connection, "first")
+    db.commit()
+    return _describe(db, connection)
+
+
+@router.post("/connections/{connection_id}/scans", status_code=202)
+def scan_now(connection: MyConnection, db: Db) -> ConnectionOut:
+    if connection.status != "active":
+        raise HTTPException(409, "Connect this AWS account first.")
+    queue_scan(db, connection, "manual")
+    db.commit()
+    return _describe(db, connection)
+
+
+@router.delete("/connections/{connection_id}", status_code=204)
+def disconnect(connection: MyConnection, db: Db) -> None:
+    connection.status = "disconnected"
+    db.commit()

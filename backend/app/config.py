@@ -21,5 +21,8 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     email_from: str
 
+    # The one identity that users allow to borrow their scan role.
+    scanner_principal_arn: str
+
 
 settings = Settings()

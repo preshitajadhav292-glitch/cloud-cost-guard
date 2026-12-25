@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, health
+from app.api import auth, connections, findings, health
 from app.config import settings
 
 app = FastAPI(title="Cloud Cost Guard API")
@@ -30,4 +30,5 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
-app.include_router(auth.router, prefix="/api/v1")
+for module in (auth, connections, findings):
+    app.include_router(module.router, prefix="/api/v1")

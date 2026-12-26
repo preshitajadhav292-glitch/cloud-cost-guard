@@ -26,6 +26,14 @@ USER 10001
 ENV PYTHONPATH=/srv
 CMD ["python", "dev/fake_aws.py"]
 
+# Checks and tests the code. Jenkins builds and runs this one.
+FROM fake-aws AS tests
+USER root
+COPY requirements-dev.txt pyproject.toml ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+COPY tests ./tests
+CMD ["sh", "-c", "ruff check . && pytest -p no:cacheprovider"]
+
 # The last stage is the one that is built by default.
 FROM app
 EXPOSE 8000

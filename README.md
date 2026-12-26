@@ -93,3 +93,30 @@ docker compose --env-file .env --env-file .env.aws up --build
 It has its own empty database, so sign up again and follow **Connect AWS account**.
 
 Cleanup stays off for real accounts for now. The app only reads them.
+
+## How a change goes live
+
+Netlify hosts the website, Render runs the server, and Neon holds the database. All three are on their free plans.
+
+1. A change arrives on `main`. Netlify builds and publishes the website by itself.
+2. Jenkins sees the change within 5 minutes. It tests everything, builds the server's image and uploads it to GitHub's package registry.
+3. Jenkins updates the database tables, tells Render to use the new image, and waits until the server answers with the new version.
+4. If the new version does not work, Jenkins puts the old one back.
+
+The old and the new version share one database, and the website can be ahead of the server for some minutes. So a change must keep working with the version before it: add a column first, and remove an old one in a later change.
+
+### Run Jenkins on your laptop
+
+```
+cd jenkins
+cp secrets.example.properties secrets.properties
+docker compose up --build -d
+```
+
+Fill in `secrets.properties` before the last command. It is never committed. Then open http://localhost:8081, log in as `admin`, open **cloud-cost-guard** and choose **Build Now**. That first run also switches on the check every 5 minutes.
+
+To go back to an earlier version, choose **Build with Parameters** and give the 12 characters that the earlier run shows in its name. The tables stay as they are.
+
+### Logs and dashboard
+
+The live server sends its logs to Grafana Cloud, which keeps them in Loki. `grafana/dashboard.json` is the dashboard: in Grafana, choose **Dashboards**, **New**, **Import** and upload it. The log has no names or email addresses of users in it.

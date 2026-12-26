@@ -1,0 +1,21 @@
+# Runs Jenkins on your laptop: docker compose up --build -d
+name: cloud-cost-guard-jenkins
+
+services:
+  jenkins:
+    build: .
+    restart: unless-stopped                 # starts again together with the laptop
+    ports:
+      - "127.0.0.1:8081:8080"               # reachable from this laptop only
+    volumes:
+      - jenkins-home:/var/jenkins_home      # earlier runs survive a restart
+      - /var/run/docker.sock:/var/run/docker.sock
+    secrets:
+      - secrets.properties
+
+secrets:
+  secrets.properties:
+    file: ./secrets.properties              # made by you, never committed
+
+volumes:
+  jenkins-home:

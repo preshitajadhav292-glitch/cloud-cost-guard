@@ -5,6 +5,7 @@
 !.env.aws.example
 *.pem
 *.key
+jenkins/secrets.properties
 
 # Python
 __pycache__/

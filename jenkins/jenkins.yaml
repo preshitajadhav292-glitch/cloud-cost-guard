@@ -1,0 +1,64 @@
+# Everything you would otherwise click together in Jenkins. ${...} comes from secrets.properties.
+jenkins:
+  systemMessage: "Cloud Cost Guard: tests, builds and deploys every change on main."
+  numExecutors: 1
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${JENKINS_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: DB_HOST
+            value: "${DB_HOST}"
+          - key: DB_NAME
+            value: "${DB_NAME}"
+          - key: DB_OWNER
+            value: "${DB_OWNER}"
+          - key: DB_USER
+            value: "${DB_USER}"
+          - key: SERVER_URL
+            value: "${SERVER_URL}"
+
+# Jenkins hides these values in everything it shows.
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: GLOBAL
+              id: github-token
+              secret: "${GITHUB_TOKEN}"
+          - string:
+              scope: GLOBAL
+              id: db-owner-password
+              secret: "${DB_OWNER_PASSWORD}"
+          - string:
+              scope: GLOBAL
+              id: db-password
+              secret: "${DB_PASSWORD}"
+          - string:
+              scope: GLOBAL
+              id: render-deploy-hook
+              secret: "${RENDER_DEPLOY_HOOK}"
+
+jobs:
+  - script: |
+      pipelineJob('cloud-cost-guard') {
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/preshitajadhav292-glitch/cloud-cost-guard.git') }
+                branch('main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }

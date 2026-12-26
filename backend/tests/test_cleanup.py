@@ -290,7 +290,7 @@ def fake_credentials():
 
 
 def test_cleanup_can_be_left_out_of_a_setup(riya, monkeypatch):
-    monkeypatch.setattr(settings, "cleanup_principal_arn", "")
+    monkeypatch.setattr(settings, "cleanup_available", False)
     assert riya.get(riya.connection).json()["cleanup_available"] is False
     assert riya.get(f"{riya.connection}/cleanup-template").status_code == 409
     put = riya.put(f"{riya.connection}/cleanup-role", json={"role_arn": CLEANUP_ROLE})
@@ -302,7 +302,7 @@ def test_role_file(riya):
     template = riya.get(f"{riya.connection}/cleanup-template").text
     assert connection["cleanup_external_id"] in template
     assert connection["external_id"] not in template
-    assert settings.cleanup_principal_arn in template and "{" not in template
+    assert "https://ccg.test/aws/cleanup" in template and "{" not in template
     for action in actions.ACTIONS.values():
         assert f"- {action.permission}\n" in template
     for permission in actions.READ_ACTIONS:

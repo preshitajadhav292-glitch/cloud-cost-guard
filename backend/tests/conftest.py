@@ -1,10 +1,20 @@
+import base64
 import os
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from psycopg import sql
+
+
+def new_key() -> str:
+    key = ec.generate_private_key(ec.SECP256R1())
+    secret = key.private_bytes(Encoding.DER, PrivateFormat.PKCS8, NoEncryption())
+    return base64.b64encode(secret).decode()
+
 
 # Tests wipe their data, so they always use their own database, never the one you develop with.
 # This has to happen before anything imports the app.
@@ -17,8 +27,10 @@ os.environ.update(
     NETLIFY_PROXY_SECRET="",
     API_DOCS="false",
     SAMPLE_DATA="false",
-    SCANNER_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/scanner",
-    CLEANUP_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/cleaner",
+    AWS_ISSUER="https://ccg.test/aws",
+    SCAN_KEY=new_key(),
+    CLEANUP_KEY=new_key(),
+    CLEANUP_AVAILABLE="true",
 )
 
 from datetime import UTC, datetime
@@ -26,7 +38,7 @@ from datetime import UTC, datetime
 import boto3
 from fastapi.testclient import TestClient
 from moto import mock_aws
-from moto.sts.models import STSBackend
+from moto.sts.responses import TokenResponse
 
 from app.database import engine, new_session
 from app.main import app
@@ -84,9 +96,11 @@ def aws(monkeypatch):
         run, "_regions", lambda _: [fake_aws.MUMBAI]
     )  # one region keeps the tests quick
     monkeypatch.setattr(run, "refresh_rate", lambda _: None)
-    monkeypatch.setattr(STSBackend, "assume_role", STSBackend.assume_role)  # undone afterwards
+    # Put back after each test.
+    original = TokenResponse.assume_role_with_web_identity
+    monkeypatch.setattr(TokenResponse, "assume_role_with_web_identity", original)
     with mock_aws():
-        fake_aws.check_external_id()
+        fake_aws.check_codes()
         fake_aws.add_sample_waste({})
         fake_aws.add_prices()
         yield boto3.client("ec2", region_name=fake_aws.MUMBAI)

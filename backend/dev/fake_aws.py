@@ -7,10 +7,11 @@ import signal
 from datetime import UTC, datetime, timedelta
 
 import boto3
+import jwt
 from moto.ec2.models import ec2_backends
 from moto.server import ThreadedMotoServer
 from moto.sts.exceptions import STSClientError
-from moto.sts.models import STSBackend
+from moto.sts.responses import TokenResponse
 from sqlalchemy.dialects.postgresql import insert
 
 from app.database import new_session
@@ -30,16 +31,18 @@ PRICES = {
 }
 
 
-def check_external_id() -> None:
-    """The pretend AWS lets anyone in. Make it ask for a code, as the real one does."""
-    real_assume_role = STSBackend.assume_role
+def check_codes() -> None:
+    """The pretend AWS lets anyone in. Make it look at the code in the pass, as the real one does."""
+    real_answer = TokenResponse.assume_role_with_web_identity
 
-    def assume_role(self, *args, **kwargs):
-        if not kwargs.get("external_id"):
-            raise STSClientError("AccessDenied", "This role needs an external ID")
-        return real_assume_role(self, *args, **kwargs)
+    def answer(self):
+        # It has no public key to check against, so unlike the real AWS it skips the signature.
+        found = jwt.decode(self._get_param("WebIdentityToken"), options={"verify_signature": False})
+        if not found["sub"].startswith("ccg-"):
+            raise STSClientError("AccessDenied", "This role needs a different code")
+        return real_answer(self)
 
-    STSBackend.assume_role = assume_role
+    TokenResponse.assume_role_with_web_identity = answer
 
 
 def name_tag(kind: str, name: str) -> list[dict]:
@@ -109,7 +112,7 @@ def add_prices() -> None:
 
 
 if __name__ == "__main__":
-    check_external_id()
+    check_codes()
     server = ThreadedMotoServer(ip_address="0.0.0.0", port=5000)
     server.start()
     add_sample_waste(

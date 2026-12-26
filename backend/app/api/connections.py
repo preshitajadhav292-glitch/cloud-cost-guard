@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import CurrentUser
-from app.aws.access import cleanup_role_template, scan_role_template
+from app.aws.access import cleanup_role_template, scan_role_command, scan_role_template
 from app.config import settings
 from app.database import Db
 from app.models import AwsConnection, Finding, Scan
@@ -20,9 +20,13 @@ from app.services import audit
 
 router = APIRouter()
 
+ACCOUNT_NUMBER = re.compile(r"\d{12}", re.ASCII)
 # Our own identity may only borrow roles whose name starts this way, so other roles cannot work.
-SCAN_ROLE_ARN = re.compile(r"arn:aws:iam::(\d{12}):role/CloudCostGuardScan", re.ASCII)
 CLEANUP_ROLE_ARN = re.compile(r"arn:aws:iam::(\d{12}):role/CloudCostGuardCleanup", re.ASCII)
+
+
+class AccountIn(BaseModel):
+    account_number: Annotated[str, StringConstraints(max_length=50)]
 
 
 class RoleIn(BaseModel):
@@ -40,6 +44,7 @@ class ConnectionOut(BaseModel):
     id: uuid.UUID
     aws_account_id: str | None
     external_id: str
+    setup_command: str | None  # only until the account is connected
     status: str
     last_error: str | None
     last_scan: ScanOut | None
@@ -60,6 +65,7 @@ def describe(db: Session, connection: AwsConnection) -> ConnectionOut:
         id=connection.id,
         aws_account_id=connection.aws_account_id,
         external_id=connection.external_id,
+        setup_command=None if connection.status == "active" else scan_role_command(connection),
         status=connection.status,
         last_error=connection.last_error,
         last_scan=scan
@@ -138,23 +144,21 @@ def download_cleanup_template(connection: MyConnection) -> Response:
 
 
 @router.post("/connections/{connection_id}/verify", status_code=202)
-def verify_connection(body: RoleIn, connection: MyConnection, db: Db) -> ConnectionOut:
-    """Save the role. The worker then tests it and scans, because the API holds no AWS keys."""
-    match = SCAN_ROLE_ARN.fullmatch(body.role_arn)
-    if not match:
-        raise HTTPException(
-            400, "That does not look right. It should end with :role/CloudCostGuardScan"
-        )
+def verify_connection(body: AccountIn, connection: MyConnection, db: Db) -> ConnectionOut:
+    """Save the account. The worker then tests its role and scans, as the API holds no AWS keys."""
+    account = re.sub(r"[\s-]", "", body.account_number)  # AWS shows it as 1234-5678-9012
+    if not ACCOUNT_NUMBER.fullmatch(account):
+        raise HTTPException(400, "An AWS account number has 12 digits. Please check it.")
     if connection.status == "active" or db.scalar(
         select(Scan.id).where(Scan.connection_id == connection.id, ACTIVE)
     ):
         raise HTTPException(409, "This role is already connected or still being checked.")
-    if connection.aws_account_id != match.group(1) and db.scalar(
+    if connection.aws_account_id != account and db.scalar(
         select(Finding.id).where(Finding.connection_id == connection.id).limit(1)
     ):
         raise HTTPException(409, "That is a different AWS account. Connect it separately.")
-    connection.scan_role_arn = body.role_arn
-    connection.aws_account_id = match.group(1)
+    connection.scan_role_arn = f"arn:aws:iam::{account}:role/CloudCostGuardScan"
+    connection.aws_account_id = account
     connection.status = "pending"
     connection.last_error = None
     try:

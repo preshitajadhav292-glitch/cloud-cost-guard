@@ -31,7 +31,7 @@ def riya(aws, log_in):
     client = log_in()
     connection = client.post(f"{API}/connections").json()["id"]
     client.connection = f"{API}/connections/{connection}"
-    client.post(f"{client.connection}/verify", json={"role_arn": SCAN_ROLE})
+    client.post(f"{client.connection}/verify", json={"account_number": ACCOUNT})
     scan_worker.work_once()
     client.put(f"{client.connection}/cleanup-role", json={"role_arn": CLEANUP_ROLE})
     assert cleanup_worker.work_once()

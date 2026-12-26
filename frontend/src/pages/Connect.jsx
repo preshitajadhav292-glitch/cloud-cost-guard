@@ -1,16 +1,20 @@
 import { useCallback, useRef } from 'react'
-import { Link } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 
 import { getConnection, roleFileUrl, startConnection, verifyConnection } from '../api/client.js'
 import useLive from '../api/useLive.js'
+import Command from '../components/Command.jsx'
 import Field from '../components/Field.jsx'
 import Form from '../components/Form.jsx'
 import Problem from '../components/Problem.jsx'
+
+const CLOUDSHELL = 'https://ap-south-1.console.aws.amazon.com/cloudshell/home?region=ap-south-1'
 
 const isChecking = ({ status, last_scan: scan }) =>
   status === 'pending' && ['queued', 'running'].includes(scan?.status)
 
 export default function Connect() {
+  const { user } = useOutletContext()
   const id = useRef(null)
   const load = useCallback(async () => {
     const connection = await (id.current ? getConnection(id.current) : startConnection())
@@ -47,47 +51,76 @@ export default function Connect() {
   return (
     <main className="content">
       <h1>Connect your AWS account</h1>
-      <p>You create a read-only role in your own account, then paste its name here.</p>
+      <p>
+        One command creates a read-only role in your own account. Then you type your account number
+        here.
+      </p>
+      {user.sample_data && (
+        <p className="note">
+          You are using the pretend AWS, so skip step 1 and type <strong>123456789012</strong> in
+          step 2.
+        </p>
+      )}
 
       <ol className="steps">
         <li>
-          <h2>Download your role file</h2>
-          <p>It contains a code that is unique to you, so nobody else can use your role through us.</p>
-          <a href={roleFileUrl(connection.id)} className="button plain">
-            Download scan-role.yaml
-          </a>
-        </li>
-        <li>
-          <h2>Create the role in AWS</h2>
-          <ol>
-            <li>
-              Sign in to the AWS console and open <strong>CloudFormation</strong>.
-            </li>
-            <li>
-              Choose <strong>Create stack</strong>, then <strong>Upload a template file</strong>, and
-              pick the file you downloaded.
-            </li>
-            <li>
-              Give the stack any name. Check that <strong>ExternalId</strong> shows your code, and
-              leave it as it is: <code>{connection.external_id}</code>
-            </li>
-            <li>
-              Tick the box that lets CloudFormation create IAM resources, then choose{' '}
-              <strong>Submit</strong>.
-            </li>
-          </ol>
-        </li>
-        <li>
-          <h2>Paste the role here</h2>
+          <h2>Run one command in AWS</h2>
           <p>
-            When the stack says CREATE_COMPLETE, open its <strong>Outputs</strong> tab and copy the
-            value called RoleArn.
+            Copy the command, then open{' '}
+            <a href={CLOUDSHELL} target="_blank" rel="noreferrer">
+              AWS CloudShell
+            </a>
+            . It is a free command window inside AWS, so there is nothing to install. Sign in if AWS
+            asks.
           </p>
+          <p>
+            Paste it there, choose <strong>Paste</strong> if AWS asks, and press Enter. It takes
+            about a minute, and ends by showing your account number.
+          </p>
+          <Command text={connection.setup_command} label="The command to paste" />
+          <p className="quiet">
+            It holds a code that is unique to you, so nobody else can use your role through us.
+          </p>
+          <details>
+            <summary>CloudShell does not open? Use a file instead</summary>
+            <p>AWS can keep CloudShell closed on a new account while it checks your details.</p>
+            <ol>
+              <li>
+                <a href={roleFileUrl(connection.id)}>Download scan-role.yaml</a>.
+              </li>
+              <li>
+                In the AWS console, open <strong>CloudFormation</strong>. Choose{' '}
+                <strong>Create stack</strong>, then <strong>Upload a template file</strong>, and pick
+                the file.
+              </li>
+              <li>
+                Name the stack <strong>cloud-cost-guard</strong> and leave{' '}
+                <strong>ExternalId</strong> as it is.
+              </li>
+              <li>
+                Tick the box that lets CloudFormation create IAM resources, then choose{' '}
+                <strong>Submit</strong>.
+              </li>
+              <li>
+                When it says CREATE_COMPLETE, your account number is in the <strong>Outputs</strong>{' '}
+                tab.
+              </li>
+            </ol>
+          </details>
+        </li>
+        <li>
+          <h2>Type your account number</h2>
           <Form
             button="Check connection"
             onSend={async (details) => setData(await verifyConnection(connection.id, details))}
           >
-            <Field label="Role ARN" name="role_arn" autoComplete="off" spellCheck="false" />
+            <Field
+              label="AWS account number"
+              name="account_number"
+              hint="12 digits. It is also in the top right corner of the AWS console."
+              inputMode="numeric"
+              autoComplete="off"
+            />
           </Form>
           <div role="status">
             {busy && <p>Checking your role with AWS…</p>}

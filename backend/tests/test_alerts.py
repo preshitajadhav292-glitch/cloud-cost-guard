@@ -227,8 +227,8 @@ def test_daily_scan_is_queued_once(db, account, monkeypatch):
 def test_from_scan_to_email(aws, log_in, outbox):
     riya = log_in()
     connection = riya.post(f"{API}/connections").json()["id"]
-    role = {"role_arn": "arn:aws:iam::123456789012:role/CloudCostGuardScan"}
-    riya.post(f"{API}/connections/{connection}/verify", json=role)
+    account = {"account_number": "123456789012"}
+    riya.post(f"{API}/connections/{connection}/verify", json=account)
     assert do_next_jobs() and not do_next_jobs()
     [(_, subject, body)] = outbox
     assert subject == "New AWS waste: up to ₹5,169 a month"

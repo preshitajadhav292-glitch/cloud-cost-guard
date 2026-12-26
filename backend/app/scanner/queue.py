@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,8 @@ from app.services import india
 MAX_ATTEMPTS = 3
 STUCK_AFTER = timedelta(minutes=30)
 ACTIVE = Scan.status.in_(("queued", "running"))
+# Spelled out to match the index scans_one_active_idx, for the reason given in run.py.
+ACTIVE_INDEX = text("status IN ('queued', 'running')")
 
 
 def queue_scan(db: Session, connection: AwsConnection, trigger: str) -> bool:
@@ -19,7 +21,7 @@ def queue_scan(db: Session, connection: AwsConnection, trigger: str) -> bool:
     added = db.scalar(
         insert(Scan)
         .values(connection_id=connection.id, trigger=trigger)
-        .on_conflict_do_nothing(index_elements=["connection_id"], index_where=ACTIVE)
+        .on_conflict_do_nothing(index_elements=["connection_id"], index_where=ACTIVE_INDEX)
         .returning(Scan.id)
     )
     return added is not None

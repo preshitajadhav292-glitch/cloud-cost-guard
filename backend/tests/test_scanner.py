@@ -233,6 +233,17 @@ def test_second_scan_updates_instead_of_adding(aws, log_in):
     assert riya.post(f"{API}/findings/{server_id}/reopen").json()["status"] == "open"
 
 
+def test_account_with_a_lot_of_waste(aws, log_in):
+    for _ in range(30):
+        aws.create_volume(AvailabilityZone=f"{MUMBAI}a", Size=1, VolumeType="gp3")
+    riya = log_in()
+    connect(riya)
+    work_once()
+    dashboard = riya.get(f"{API}/dashboard").json()
+    assert dashboard["connections"][0]["last_scan"]["status"] == "succeeded"
+    assert len(dashboard["open"]) == 35  # these 30 and the 5 sample ones
+
+
 def test_a_failed_check_closes_nothing(aws, log_in, monkeypatch):
     riya = log_in()
     connection = connect(riya)
@@ -377,6 +388,16 @@ def test_one_scan_at_a_time_for_each_account(connection_id):
     with new_session() as db:
         assert queue.queue_daily_scans(db) == 1
         assert queue.queue_daily_scans(db) == 0
+
+
+def test_daily_scans_keep_working_for_weeks(connection_id):
+    # PostgreSQL changes how it runs a repeated query after about ten times on one connection.
+    with engine.connect() as connection, new_session(bind=connection) as db:
+        for _ in range(20):
+            assert queue.queue_daily_scans(db) == 1
+            yesterday = Scan.queued_at - timedelta(days=1)
+            db.execute(update(Scan).values(status="succeeded", queued_at=yesterday))
+            db.commit()
 
 
 def test_two_workers_never_take_the_same_scan(connection_id):

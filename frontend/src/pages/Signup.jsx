@@ -25,22 +25,18 @@ export default function Signup() {
     <>
       <h1>Create your free account</h1>
       <Form
-        button="Create account"
-        onSend={async (details) => {
-          await signup(details)
-          setSentTo(details.email)
+        button="Send me a link"
+        onSend={async ({ email }) => {
+          await signup(email)
+          setSentTo(email)
         }}
       >
-        <Field label="Full name" name="full_name" autoComplete="name" maxLength={100} />
-        <Field label="Email" name="email" type="email" autoComplete="email" />
         <Field
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          minLength={10}
-          maxLength={128}
-          hint="At least 10 characters. Three random words work well."
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          hint="We send you a link. You choose your password after opening it."
         />
       </Form>
       <p>

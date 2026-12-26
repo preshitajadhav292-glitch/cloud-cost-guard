@@ -21,14 +21,6 @@ NewPassword = Annotated[str, Field(min_length=10, max_length=128)]
 Token = Annotated[str, Field(min_length=1, max_length=200)]
 
 
-class SignupIn(BaseModel):
-    full_name: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
-    ]
-    email: EmailStr
-    password: NewPassword
-
-
 class LoginIn(BaseModel):
     email: EmailStr
     password: Annotated[str, Field(max_length=128)]
@@ -38,8 +30,12 @@ class EmailIn(BaseModel):
     email: EmailStr
 
 
-class TokenIn(BaseModel):
+class FinishSignupIn(BaseModel):
     token: Token
+    full_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+    password: NewPassword
 
 
 class ResetPasswordIn(BaseModel):
@@ -82,31 +78,35 @@ def _ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _limit_emails(db: Db, request: Request, purpose: str, email: str) -> None:
+    """Counted for each visitor, so a stranger cannot use up the tries of the person themselves.
+
+    The second, higher limit stops many visitors together from flooding one inbox.
+    """
+    check_attempts(db, f"{purpose}:{_ip(request)}:{email.lower()}", limit=5)
+    check_attempts(db, f"{purpose}-email:{email.lower()}", limit=20)
+
+
 @router.post("/auth/signup", status_code=202)
-def signup(body: SignupIn, request: Request, db: Db, background: BackgroundTasks) -> Message:
+def signup(body: EmailIn, request: Request, db: Db, background: BackgroundTasks) -> Message:
+    """Only asks for the email. The rest is chosen after opening the link that we send there."""
     check_attempts(db, f"signup-ip:{_ip(request)}", limit=20)
-    check_attempts(db, f"email:{body.email.lower()}", limit=5)
+    _limit_emails(db, request, "signup", body.email)
 
     # The reply is the same for new and existing emails, so it does not reveal who has an account.
     reply = Message(message="Check your email for a link to finish signing up.")
-    password_hash = hash_password(body.password)
-    user = User(email=body.email, full_name=body.full_name, password_hash=password_hash)
+    user = User(email=body.email)
     db.add(user)
     try:
         db.flush()
     except IntegrityError:
         db.rollback()
-        existing = db.scalar(select(User).where(User.email == body.email))
-        if existing and existing.email_verified_at:
-            background.add_task(emails.send_already_registered, existing.email)
-            return reply
-        if not existing:
+        user = db.scalar(select(User).where(User.email == body.email))
+        if not user:
             raise
-        # Never confirmed, so whoever owns the inbox may start again with their own details.
-        existing.full_name = body.full_name
-        existing.password_hash = password_hash
-        db.execute(delete(EmailToken).where(EmailToken.user_id == existing.id))
-        user = existing
+        if user.email_verified_at:
+            background.add_task(emails.send_already_registered, user.email)
+            return reply
 
     token = tokens.create_email_token(db, user.id, "verify_email")
     db.commit()
@@ -115,13 +115,18 @@ def signup(body: SignupIn, request: Request, db: Db, background: BackgroundTasks
 
 
 @router.post("/auth/verify-email")
-def verify_email(body: TokenIn, db: Db) -> Message:
+def verify_email(body: FinishSignupIn, db: Db) -> Message:
     user = tokens.use_email_token(db, body.token, "verify_email")
-    if not user:
+    if user:
+        db.refresh(user, with_for_update=True)  # two links opened at once must not both work
+    # An older link must never change the password of an account that is already in use.
+    if not user or user.email_verified_at:
         raise HTTPException(400, "This link has expired or was already used.")
-    user.email_verified_at = user.email_verified_at or datetime.now(UTC)
+    user.full_name = body.full_name
+    user.password_hash = hash_password(body.password)
+    user.email_verified_at = datetime.now(UTC)
     db.commit()
-    return Message(message="Your email is confirmed. You can log in now.")
+    return Message(message="Your account is ready. You can log in now.")
 
 
 @router.post("/auth/login")
@@ -134,8 +139,6 @@ def login(body: LoginIn, request: Request, response: Response, db: Db) -> UserOu
     user = db.scalar(select(User).where(User.email == body.email))
     if not password_matches(body.password, user.password_hash if user else None):
         raise HTTPException(401, "Wrong email or password.")
-    if not user.email_verified_at:
-        raise HTTPException(403, "Please confirm your email first. Sign up again for a new link.")
 
     clear_attempts(db, account_key)
     token = tokens.create_session(db, user.id)
@@ -158,7 +161,7 @@ def forgot_password(
     body: EmailIn, request: Request, db: Db, background: BackgroundTasks
 ) -> Message:
     check_attempts(db, f"forgot-ip:{_ip(request)}", limit=20)
-    check_attempts(db, f"email:{body.email.lower()}", limit=5)
+    _limit_emails(db, request, "forgot", body.email)
 
     user = db.scalar(select(User).where(User.email == body.email))
     if user and user.email_verified_at:

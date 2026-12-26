@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import update
 from sqlalchemy.exc import OperationalError
 
+from app import logs
 from app.database import new_session
 from app.models import AwsConnection, Scan
 from app.scanner.queue import (
@@ -78,8 +79,7 @@ def do_next_jobs() -> bool:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("botocore").setLevel(logging.WARNING)
+    logs.set_up()
     stop.listen()
     log.info("Waiting for scans")
     next_tidy_up = datetime.now(UTC)

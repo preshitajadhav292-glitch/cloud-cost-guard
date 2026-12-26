@@ -1,4 +1,5 @@
 import logging
+import os
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
@@ -9,11 +10,13 @@ from app.database import engine
 log = logging.getLogger(__name__)
 router = APIRouter()
 
+VERSION = os.environ.get("APP_VERSION", "laptop")  # Jenkins puts the commit here
+
 
 @router.get("/healthz")
 def healthz() -> dict[str, str]:
-    """Is the API running? Kubernetes restarts it if this stops answering."""
-    return {"status": "ok"}
+    """Is the API running, and which version? Our host restarts it if this stops answering."""
+    return {"status": "ok", "version": VERSION}
 
 
 @router.get("/readyz")

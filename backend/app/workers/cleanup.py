@@ -5,6 +5,7 @@ Start with: python -m app.workers.cleanup
 
 import logging
 
+from app import logs
 from app.cleanup.run import (
     check_next_role,
     give_up_on_stuck_cleanups,
@@ -32,8 +33,7 @@ def work_once() -> bool:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("botocore").setLevel(logging.WARNING)
+    logs.set_up()
     stop.listen()
     log.info("Waiting for approved cleanups")
     while not stop.asked.is_set():  # a cleanup that has started is always finished first

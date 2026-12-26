@@ -16,6 +16,7 @@ engine = create_engine(
         port=settings.db_port,
         database=settings.db_name,
     ),
+    hide_parameters=True,  # errors must not write names or email addresses into the log
     pool_pre_ping=True,  # replace connections that died, e.g. after a database restart
     connect_args={"connect_timeout": 3},
 )

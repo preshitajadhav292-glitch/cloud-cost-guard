@@ -15,7 +15,7 @@ SECRET = "only for this test, never a real one"
 
 
 def test_api_is_running(client):
-    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/healthz").json() == {"status": "ok", "version": "laptop"}
 
 
 def test_api_can_reach_the_database(client):
@@ -87,3 +87,13 @@ def test_odd_input_gives_no_server_error(log_in):
     assert riya.get(f"/api/v1/audit-log?before={9**30}").status_code == 422
     odd = {"token": "x", "full_name": "Ri\0ya", "password": "three random words"}
     assert riya.post("/api/v1/auth/verify-email", json=odd).status_code == 422
+
+
+def test_request_log_has_no_visitor_and_no_id(client, caplog):
+    caplog.set_level("INFO", logger="request")
+    client.get("/api/v1/connections/5b0f7d2e-0000-4000-8000-000000000000?email=riya@example.com")
+    client.get("/api/v1/nothing-here")
+    client.get("/healthz")
+    first, second = [record.getMessage() for record in caplog.records if record.name == "request"]
+    assert first.startswith("method=GET route=/connections/{connection_id} status=401 ms=")
+    assert second.startswith("method=GET route=none status=404 ms=")

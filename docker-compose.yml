@@ -54,7 +54,7 @@ services:
 
   api:
     <<: *backend
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--reload"]
     volumes:
       - ./backend/app:/srv/app:ro          # code edits show up without a rebuild
     ports:

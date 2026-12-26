@@ -1,11 +1,16 @@
 """What every request passes through before any page code runs."""
 
+import logging
+import time
+
 import jwt
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import settings
+
+log = logging.getLogger("request")
 
 MAX_BODY = 64 * 1024  # bytes. Our biggest form is far smaller.
 HEALTH_CHECKS = ("/healthz", "/readyz")
@@ -32,6 +37,23 @@ def _came_through_netlify(signature: str) -> bool:
     except jwt.InvalidTokenError:
         return False
     return True
+
+
+async def log_request(request: Request, call_next):
+    """One line for each request. It names the kind of page, never the visitor or an ID."""
+    if request.url.path in HEALTH_CHECKS:  # asked every few seconds
+        return await call_next(request)
+    start = time.perf_counter()
+    status = 500  # stays if the code below breaks
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        route = getattr(request.scope.get("route"), "path", "none")
+        ms = round((time.perf_counter() - start) * 1000)
+        level = logging.ERROR if status >= 500 else logging.INFO
+        log.log(level, "method=%s route=%s status=%d ms=%d", request.method, route, status, ms)
 
 
 async def check_request(request: Request, call_next):

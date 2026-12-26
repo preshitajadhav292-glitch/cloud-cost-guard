@@ -13,6 +13,10 @@ COPY app ./app
 RUN useradd --uid 10001 --no-create-home appuser
 USER 10001
 
+# Jenkins puts the commit here, so that we can see which version is live.
+ARG APP_VERSION=laptop
+ENV APP_VERSION=$APP_VERSION
+
 # A pretend AWS for your laptop. It is never part of the image that goes live.
 FROM app AS fake-aws
 USER root
@@ -25,4 +29,4 @@ CMD ["python", "dev/fake_aws.py"]
 # The last stage is the one that is built by default.
 FROM app
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

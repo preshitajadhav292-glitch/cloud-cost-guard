@@ -62,7 +62,8 @@ export default function Privacy() {
           <h2>Who else sees it</h2>
           <p>
             We do not sell your data or show adverts. The companies that host this website and
-            deliver its emails handle your data for us. Nobody else gets it.
+            deliver its emails handle your data for us. A monitoring service keeps our technical log
+            for about two weeks. We keep names and email addresses out of it. Nobody else gets anything.
           </p>
           <p>
             Our admin page shows only totals for everyone together: how many people signed up, how

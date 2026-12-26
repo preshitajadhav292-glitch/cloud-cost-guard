@@ -2,9 +2,17 @@ import { Link, Navigate, NavLink, Outlet } from 'react-router'
 
 import { logout } from '../api/client.js'
 import logo from '../assets/logo-line.png'
+import Problem from './Problem.jsx'
 
 /** The frame around every page that needs a login. */
-export default function MemberLayout({ user, setUser }) {
+export default function MemberLayout({ user, setUser, problem, onRetry }) {
+  if (!user && problem) {
+    return (
+      <main className="content">
+        <Problem message={problem} onRetry={onRetry} />
+      </main>
+    )
+  }
   if (!user) return <Navigate to="/login" replace />
 
   async function leave() {
@@ -14,6 +22,11 @@ export default function MemberLayout({ user, setUser }) {
 
   return (
     <>
+      {user.sample_data && (
+        <p className="sample">
+          <strong>Sample data.</strong> A pretend AWS account, so no waste or saving here is real.
+        </p>
+      )}
       <header className="member-bar">
         <Link to="/dashboard">
           <img src={logo} alt="Cloud Cost Guard dashboard" width="560" height="78" />

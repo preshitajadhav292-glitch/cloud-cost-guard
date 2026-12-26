@@ -12,6 +12,7 @@ x-backend: &backend
     DB_NAME: ${POSTGRES_DB}
     FRONTEND_ORIGIN: http://localhost:5173
     API_DOCS: "true"
+    SAMPLE_DATA: "true"                  # the numbers come from the pretend AWS below
     COOKIE_SECURE: "false"               # the laptop has no HTTPS
     SMTP_HOST: mail
     SMTP_PORT: "1025"
@@ -74,6 +75,7 @@ services:
   scan-worker:                             # does the scans, with keys that can only look
     <<: *backend
     command: ["python", "-m", "app.workers.scan"]
+    stop_grace_period: 30s                 # time to put a half-done scan back
     environment:
       <<: *backend-env
       AWS_ENDPOINT_URL: http://fake-aws:5000   # talk to the pretend AWS, never the real one
@@ -86,6 +88,7 @@ services:
   cleanup-worker:                          # does approved cleanups, with its own AWS keys
     <<: *backend
     command: ["python", "-m", "app.workers.cleanup"]
+    stop_grace_period: 60s                 # time to finish a cleanup that has started
     environment:
       <<: *backend-env
       AWS_ENDPOINT_URL: http://fake-aws:5000   # talk to the pretend AWS, never the real one

@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import select, update
 
+from app.config import settings
 from app.database import new_session
 from app.models import Alert, AlertFinding, AwsConnection, Finding, Scan, User
 from app.scanner.queue import queue_daily_scans
@@ -92,6 +93,15 @@ def test_one_email_a_day_with_only_new_waste(db, riya, account, outbox, monkeypa
     next_day(monkeypatch)
     prepare_alert(db, riya.id)
     assert not send_next_alert(db)
+
+
+def test_sample_data_is_marked(db, riya, account, outbox, monkeypatch):
+    monkeypatch.setattr(settings, "sample_data", True)
+    add_disk(db, account, "first-disk")
+    prepare_alert(db, riya.id)
+    send_next_alert(db)
+    [(_, subject, body)] = outbox
+    assert subject.startswith("[Sample data]") and "pretend AWS account" in body
 
 
 def test_waste_marked_as_needed_is_not_emailed(db, riya, account, outbox):

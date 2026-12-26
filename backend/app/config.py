@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     netlify_proxy_secret: SecretStr = SecretStr("")
     api_docs: bool = False  # the /docs page, only for the laptop
 
+    # The pretend AWS is in use, so every page and email must say that the numbers are not real.
+    sample_data: bool = False
+
     smtp_host: str
     smtp_port: int = 587
     smtp_tls: bool = True

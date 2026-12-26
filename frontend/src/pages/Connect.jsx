@@ -5,6 +5,7 @@ import { getConnection, roleFileUrl, startConnection, verifyConnection } from '.
 import useLive from '../api/useLive.js'
 import Field from '../components/Field.jsx'
 import Form from '../components/Form.jsx'
+import Problem from '../components/Problem.jsx'
 
 const isChecking = ({ status, last_scan: scan }) =>
   status === 'pending' && ['queued', 'running'].includes(scan?.status)
@@ -16,12 +17,12 @@ export default function Connect() {
     id.current = connection.id
     return connection
   }, [])
-  const { data: connection, error, setData, busy } = useLive(load, isChecking)
+  const { data: connection, error, setData, refresh, busy } = useLive(load, isChecking)
 
   if (!connection) {
     return (
       <main className="content">
-        <p className={error ? 'error' : ''}>{error || 'Loading…'}</p>
+        {error ? <Problem message={error} onRetry={refresh} /> : <p>Loading…</p>}
       </main>
     )
   }

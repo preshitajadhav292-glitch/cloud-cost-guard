@@ -20,6 +20,7 @@ from app.scanner.prices import get_price
 from app.scanner.rules import CHECKS, PriceMissing, Waste
 from app.services import audit
 from app.services.rupees import refresh_rate
+from app.workers import stop
 
 log = logging.getLogger(__name__)
 
@@ -135,6 +136,7 @@ def _scan_region(db: Session, connection: AwsConnection, session, region: str) -
     cloudwatch = session.client("cloudwatch", region_name=region, config=AWS_CONFIG)
     problems = []
     for check, rules in CHECKS:
+        stop.check()
         looked_at = datetime.now(UTC)
         try:
             found = list(

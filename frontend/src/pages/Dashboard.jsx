@@ -12,15 +12,20 @@ import {
 import useLive from '../api/useLive.js'
 import AlertSwitch from '../components/AlertSwitch.jsx'
 import Finding, { isCleaning } from '../components/Finding.jsx'
+import Problem from '../components/Problem.jsx'
 import { price, rupees, when } from '../format.js'
 
-const isScanning = (connection) => ['queued', 'running'].includes(connection.last_scan?.status)
+// A failed daily scan is queued again for a later time. Until then, nothing is going on.
+const isWaiting = (scan) => scan?.status === 'queued' && new Date(scan.queued_at) > new Date()
+const isScanning = ({ last_scan: scan }) =>
+  ['queued', 'running'].includes(scan?.status) && !isWaiting(scan)
 const isBusy = ({ connections, open }) =>
   connections.some(isScanning) || open.some(isCleaning)
 
 function scanNote({ status, last_error: error, last_scan: scan }) {
   if (scan && isScanning({ last_scan: scan })) return 'Scanning now…'
   if (status === 'failed') return error
+  if (isWaiting(scan)) return `The last scan did not work. Next try ${when(scan.queued_at)}.`
   if (!scan) return 'Not connected yet'
   if (scan.status === 'failed') return 'The last scan did not work. Please try again.'
   if (scan.has_errors) return `Last scan ${when(scan.finished_at)}. Some parts could not be read.`
@@ -34,7 +39,7 @@ export default function Dashboard() {
   if (!data) {
     return (
       <main className="content">
-        <p className={error ? 'error' : ''}>{error || 'Loading…'}</p>
+        {error ? <Problem message={error} onRetry={refresh} /> : <p>Loading…</p>}
       </main>
     )
   }
@@ -131,11 +136,7 @@ export default function Dashboard() {
       ))}
 
       <div className="content">
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <Problem message={error} onRetry={refresh} />}
         <div>
           <h2>{listTitle(data.open.length, scanned, busy)}</h2>
           {data.open.length > 0 && (

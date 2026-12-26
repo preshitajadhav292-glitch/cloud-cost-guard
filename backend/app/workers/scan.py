@@ -4,7 +4,6 @@ Start with: python -m app.workers.scan
 """
 
 import logging
-import time
 from datetime import UTC, datetime
 
 from sqlalchemy import update
@@ -12,9 +11,16 @@ from sqlalchemy.exc import OperationalError
 
 from app.database import new_session
 from app.models import AwsConnection, Scan
-from app.scanner.queue import queue_daily_scans, retry_stuck_scans, take_next_scan
+from app.scanner.queue import (
+    put_back,
+    queue_daily_scans,
+    retry_stuck_scans,
+    take_next_scan,
+    try_again_later,
+)
 from app.scanner.run import run_scan
 from app.services.alerts import prepare_alert, send_next_alert
+from app.workers import stop
 
 log = logging.getLogger("scan-worker")
 
@@ -33,9 +39,16 @@ def work_once() -> bool:
         try:
             run_scan(db, scan)
             log.info("Scan %s finished: %s", scan_id, scan.status)
+        except stop.Interrupted:
+            db.rollback()
+            put_back(db, scan_id)
+            log.info("Scan %s put back, because we are stopping", scan_id)
+            return False
         except Exception:  # one broken scan must not stop the others
             log.exception("Scan %s failed", scan_id)
             db.rollback()
+            if try_again_later(db, scan_id):
+                return True
             db.execute(
                 update(Scan)
                 .where(Scan.id == scan_id)
@@ -63,17 +76,19 @@ def do_next_jobs() -> bool:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("botocore").setLevel(logging.WARNING)
+    stop.listen()
     log.info("Waiting for scans")
-    while True:
+    while not stop.asked.is_set():
         try:
             if not do_next_jobs():
-                time.sleep(WAIT_SECONDS)
+                stop.asked.wait(WAIT_SECONDS)
         except OperationalError:
             log.warning("The database is not answering, trying again")
-            time.sleep(WAIT_SECONDS)
+            stop.asked.wait(WAIT_SECONDS)
         except Exception:
             log.exception("Something went wrong, trying again")
-            time.sleep(WAIT_SECONDS)
+            stop.asked.wait(WAIT_SECONDS)
+    log.info("Stopped")
 
 
 if __name__ == "__main__":

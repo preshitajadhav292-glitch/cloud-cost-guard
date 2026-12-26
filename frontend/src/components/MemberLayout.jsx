@@ -5,7 +5,8 @@ import logo from '../assets/logo-line.png'
 import Problem from './Problem.jsx'
 
 /** The frame around every page that needs a login. */
-export default function MemberLayout({ user, setUser, problem, onRetry }) {
+export default function MemberLayout({ user, setUser, checking, problem, onRetry }) {
+  if (checking) return <p className="loading">Loading…</p>
   if (!user && problem) {
     return (
       <main className="content">

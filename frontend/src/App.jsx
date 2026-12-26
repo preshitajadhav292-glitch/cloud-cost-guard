@@ -5,6 +5,7 @@ import { getMe } from './api/client.js'
 import AccountLayout from './components/AccountLayout.jsx'
 import DemoLayout from './components/DemoLayout.jsx'
 import MemberLayout from './components/MemberLayout.jsx'
+import PageChange from './components/PageChange.jsx'
 import Waking from './components/Waking.jsx'
 import AccountDeleted from './pages/AccountDeleted.jsx'
 import Admin from './pages/Admin.jsx'
@@ -87,6 +88,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <PageChange />
     </BrowserRouter>
   )
 }

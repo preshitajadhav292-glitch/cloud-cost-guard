@@ -52,6 +52,10 @@ h2 {
   outline-offset: 2px;
 }
 
+main:focus-visible {
+  outline: none; /* the whole page gets the focus when it opens, which needs no frame */
+}
+
 .quiet {
   color: var(--quiet);
 }

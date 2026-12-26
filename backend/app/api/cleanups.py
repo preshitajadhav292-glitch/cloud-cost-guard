@@ -178,8 +178,8 @@ def get_cleanup(cleanup: MyCleanup, db: Db) -> CleanupOut:
 
 @router.put("/connections/{connection_id}/cleanup-role", status_code=202)
 def switch_cleanup_on(body: RoleIn, connection: MyConnection, db: Db) -> ConnectionOut:
-    """Save the role. The cleanup worker then tests it, because the API holds no AWS keys."""
-    if not settings.cleanup_principal_arn:
+    """Save the role. The cleanup worker then tests it, because the API holds no keys."""
+    if not settings.cleanup_available:
         raise HTTPException(409, "Cleanup is not available here yet.")
     if connection.status != "active":
         raise HTTPException(409, "Connect this AWS account first.")

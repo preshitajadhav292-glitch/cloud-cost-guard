@@ -15,6 +15,12 @@
 #   force = true
 #   signed = "NETLIFY_PROXY_SECRET"
 
+# Where a user's AWS looks up the public keys that check our signed passes.
+[[redirects]]
+  from = "/aws/:job/.well-known/openid-configuration"
+  to = "/aws/:job/about.json"
+  status = 200
+
 # Every other address is a page inside the React app.
 [[redirects]]
   from = "/*"

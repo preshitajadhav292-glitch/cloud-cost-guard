@@ -133,6 +133,7 @@ export default function Connect() {
         <h2>What this role allows</h2>
         <ul>
           <li>It can list servers, disks, IP addresses and snapshots, and read CPU use.</li>
+          <li>It can read the public AWS price list.</li>
           <li>It cannot stop, delete, change or create anything.</li>
           <li>It cannot open a disk or read your files.</li>
         </ul>

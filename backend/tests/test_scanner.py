@@ -4,10 +4,9 @@ from decimal import Decimal
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
-from moto.sts.models import STSBackend
 from sqlalchemy import select, text, update
 
-from app.config import settings
+from app.aws import passes
 from app.database import engine, new_session
 from app.models import AwsConnection, Finding, Scan, User
 from app.scanner import prices, queue, rules, run
@@ -175,13 +174,13 @@ def test_right_price_is_picked(monkeypatch, item, expected):
         product("APS3-EBS:SnapshotUsage", "0.05"),
     ]
     client = PretendClient(get_products={"PriceList": answer})
-    monkeypatch.setattr(prices.boto3, "client", lambda *_, **__: client)
+    client.client = lambda *_, **__: client  # a session that opens this same client
     with new_session() as db:
         db.execute(text("TRUNCATE price_cache"))
         db.commit()
-        assert prices.get_price(db, MUMBAI, item) == Decimal(expected)
+        assert prices.get_price(db, client, MUMBAI, item) == Decimal(expected)
         client.answers = {}  # the second time it comes from our own table
-        assert prices.get_price(db, MUMBAI, item) == Decimal(expected)
+        assert prices.get_price(db, client, MUMBAI, item) == Decimal(expected)
 
 
 # Whole scans, against the pretend AWS.
@@ -266,12 +265,8 @@ def test_a_failed_check_closes_nothing(aws, log_in, monkeypatch):
 
 
 def test_role_that_does_not_check_the_code_is_refused(aws, log_in, monkeypatch):
-    checked = STSBackend.assume_role
-
-    def lets_anyone_in(self, *args, **kwargs):
-        return checked(self, *args, **kwargs | {"external_id": "any"})
-
-    monkeypatch.setattr(STSBackend, "assume_role", lets_anyone_in)
+    real_sign = passes.sign
+    monkeypatch.setattr(passes, "sign", lambda job, code: real_sign(job, "ccg-any-code"))
     riya = log_in()
     connection = connect(riya)
     work_once()
@@ -280,9 +275,10 @@ def test_role_that_does_not_check_the_code_is_refused(aws, log_in, monkeypatch):
     assert riya.get(f"{API}/dashboard").json()["open"] == []
 
 
-def test_failed_role_can_be_corrected(aws, log_in, monkeypatch):
+@pytest.mark.parametrize("code", ["AccessDenied", "InvalidIdentityToken"])
+def test_failed_role_can_be_corrected(aws, log_in, monkeypatch, code):
     def refused(*_, **__):
-        raise ClientError({"Error": {"Code": "AccessDenied"}}, "AssumeRole")
+        raise ClientError({"Error": {"Code": code}}, "AssumeRoleWithWebIdentity")
 
     riya = log_in()
     with monkeypatch.context() as patch:
@@ -377,7 +373,7 @@ def test_role_file_is_read_only_and_personal(log_in):
     connection = riya.post(f"{API}/connections").json()
     assert riya.post(f"{API}/connections").json()["id"] == connection["id"]  # not a second one
     template = riya.get(f"{API}/connections/{connection['id']}/template").text
-    assert connection["external_id"] in template and settings.scanner_principal_arn in template
+    assert connection["external_id"] in template and "https://ccg.test/aws/scan" in template
     assert "{" not in template
     actions = [line.strip("- ") for line in template.splitlines() if " - ec2:" in line]
     assert len(actions) == 6 and all(a.startswith("ec2:Describe") for a in actions)

@@ -1,14 +1,18 @@
 """Borrowing the roles that a user made for us in their own AWS account."""
 
 import json
+import logging
 from pathlib import Path
 
 import boto3
+from botocore import UNSIGNED
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from app.config import settings
+from app.aws import passes
 from app.models import AwsConnection
+
+log = logging.getLogger(__name__)
 
 HOME_REGION = "ap-south-1"
 AWS_CONFIG = Config(
@@ -20,18 +24,20 @@ class RoleProblem(Exception):
     """The role cannot be used. The message is shown to the user."""
 
 
-def _template(file: str, external_id: str, principal_arn: str) -> str:
+def _template(file: str, code: str, job: passes.Job) -> str:
     return (
         Path(__file__)
         .with_name(file)
         .read_text()
-        .replace("{external_id}", external_id)
-        .replace("{principal_arn}", principal_arn)
+        .replace("{code}", code)
+        .replace("{issuer}", passes.issuer(job))
+        .replace("{issuer_name}", passes.issuer(job).removeprefix("https://"))
+        .replace("{audience}", passes.AUDIENCE)
     )
 
 
 def scan_role_template(connection: AwsConnection) -> str:
-    return _template("scan-role.yaml", connection.external_id, settings.scanner_principal_arn)
+    return _template("scan-role.yaml", connection.external_id, "scan")
 
 
 def scan_role_command(connection: AwsConnection) -> str:
@@ -51,28 +57,31 @@ aws cloudformation deploy --region {HOME_REGION} --stack-name cloud-cost-guard \
 
 
 def cleanup_role_template(connection: AwsConnection) -> str:
-    return _template(
-        "cleanup-role.yaml", connection.cleanup_external_id, settings.cleanup_principal_arn
+    return _template("cleanup-role.yaml", connection.cleanup_external_id, "cleanup")
+
+
+def _assume(role_arn: str, code: str, job: passes.Job, seconds: int = 900, **options: str) -> dict:
+    # We have no AWS account and no AWS keys. The pass alone proves who we are.
+    sts = boto3.client(
+        "sts", region_name=HOME_REGION, config=AWS_CONFIG.merge(Config(signature_version=UNSIGNED))
     )
-
-
-def _assume(role_arn: str, seconds: int = 900, **options: str) -> dict:
-    sts = boto3.client("sts", region_name=HOME_REGION, config=AWS_CONFIG)
-    return sts.assume_role(
-        RoleArn=role_arn, RoleSessionName="cloud-cost-guard", DurationSeconds=seconds, **options
+    return sts.assume_role_with_web_identity(
+        RoleArn=role_arn,
+        RoleSessionName="cloud-cost-guard",
+        WebIdentityToken=passes.sign(job, code),
+        DurationSeconds=seconds,
+        **options,
     )["Credentials"]
 
 
-def _is_refusal(error: ClientError) -> bool:
-    return error.response["Error"]["Code"] in ("AccessDenied", "AccessDeniedException")
-
-
-def _open_session(role_arn: str, external_id: str, **options) -> boto3.Session:
+def _open_session(role_arn: str, code: str, job: passes.Job, **options) -> boto3.Session:
     try:
-        credentials = _assume(role_arn, ExternalId=external_id, **options)
+        credentials = _assume(role_arn, code, job, **options)
     except ClientError as error:
-        if not _is_refusal(error):
+        # AWS says InvalidIdentityToken when the account was never told about our public keys.
+        if error.response["Error"]["Code"] not in ("AccessDenied", "InvalidIdentityToken"):
             raise
+        log.warning("AWS refused our pass: %s", error)
         raise RoleProblem(
             "AWS did not let us use this role. If you just created it, wait a minute and try again. "
             "If not, check what you typed, then create the role again with the steps on this page."
@@ -87,7 +96,7 @@ def _open_session(role_arn: str, external_id: str, **options) -> boto3.Session:
 
 def open_scan_session(connection: AwsConnection) -> boto3.Session:
     """Get a temporary pass, valid for one hour, to look around one AWS account."""
-    return _open_session(connection.scan_role_arn, connection.external_id, seconds=3600)
+    return _open_session(connection.scan_role_arn, connection.external_id, "scan", seconds=3600)
 
 
 def open_cleanup_session(
@@ -99,16 +108,19 @@ def open_cleanup_session(
         "Statement": [{"Effect": "Allow", "Action": actions, "Resource": resource}],
     }
     return _open_session(
-        connection.cleanup_role_arn, connection.cleanup_external_id, Policy=json.dumps(limit)
+        connection.cleanup_role_arn,
+        connection.cleanup_external_id,
+        "cleanup",
+        Policy=json.dumps(limit),
     )
 
 
-def check_role_needs_external_id(role_arn: str) -> None:
-    """A role that opens without the code could be used through us by a stranger. Refuse it."""
+def check_role_needs_code(role_arn: str, job: passes.Job) -> None:
+    """A role that opens with any code could be used through us by a stranger. Refuse it."""
     try:
-        _assume(role_arn)
+        _assume(role_arn, "not-the-right-code", job)
     except ClientError as error:
-        if _is_refusal(error):
+        if error.response["Error"]["Code"] == "AccessDenied":
             return
         raise
     raise RoleProblem(

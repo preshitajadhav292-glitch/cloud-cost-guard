@@ -51,19 +51,28 @@ docker compose run --rm -v ./backend:/work -w /work --user root api \
 
 ## Scan a real AWS account
 
-The app needs its own AWS identity: an IAM user called `ccg-scanner` with an access key. Its only permissions are in [scanner-policy.json](backend/app/aws/scanner-policy.json): borrow scan roles, and read public AWS prices. Never use root keys.
+The app has no AWS account and no AWS keys. It signs a short pass with a private key, and a user's AWS checks the pass against the public key on our website. So the website has to be online first.
+
+Make the keys once, with the address of the live website:
+
+```
+cd backend
+python -m app.aws.new_keys https://OUR-SITE.netlify.app/aws ../frontend/public/aws
+```
+
+This writes the public keys into `frontend/public/aws`, to commit and publish with the website. It prints the private keys, which are secrets. Never make new keys or change the address after people have connected, because every role they made depends on both.
 
 ```
 cp .env.aws.example .env.aws
 ```
 
-Fill in the three values in `.env.aws`, stop the pretend setup, then start the real one:
+Fill in the two values in `.env.aws`, stop the pretend setup, then start the real one:
 
 ```
 docker compose down
 docker compose --env-file .env --env-file .env.aws up --build
 ```
 
-It has its own empty database, so sign up again and follow **Connect AWS account**. Create the `ccg-scanner` user before the role, because AWS refuses a role that names a user who does not exist.
+It has its own empty database, so sign up again and follow **Connect AWS account**.
 
 Cleanup stays off for real accounts for now. The app only reads them.

@@ -1,4 +1,7 @@
-"""AWS list prices, kept in our database for a week."""
+"""AWS list prices, kept in our database for a week.
+
+The price list is the same for everyone, so any connected account can be used to ask for it.
+"""
 
 import json
 import re
@@ -34,10 +37,10 @@ def _question(item: str) -> tuple[dict, str]:
     return {"productFamily": "Storage Snapshot"}, "EBS:SnapshotUsage"
 
 
-def _fetch(region: str, item: str) -> Decimal | None:
+def _fetch(aws: boto3.Session, region: str, item: str) -> Decimal | None:
     filters, usage_type = _question(item)
     pages = (
-        boto3.client("pricing", region_name=HOME_REGION, config=AWS_CONFIG)
+        aws.client("pricing", region_name=HOME_REGION, config=AWS_CONFIG)
         .get_paginator("get_products")
         .paginate(
             ServiceCode="AmazonEC2",
@@ -60,11 +63,11 @@ def _fetch(region: str, item: str) -> Decimal | None:
     return None
 
 
-def get_price(db: Session, region: str, item: str) -> Decimal | None:
+def get_price(db: Session, aws: boto3.Session, region: str, item: str) -> Decimal | None:
     cached = db.get(PriceCache, (region, item), populate_existing=True)
     if cached and cached.fetched_at > datetime.now(UTC) - MAX_AGE:
         return cached.usd
-    usd = _fetch(region, item)
+    usd = _fetch(aws, region, item)
     if usd is None:
         return None
     row = {"usd": usd, "fetched_at": datetime.now(UTC)}

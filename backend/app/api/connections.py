@@ -21,7 +21,6 @@ from app.services import audit
 router = APIRouter()
 
 ACCOUNT_NUMBER = re.compile(r"\d{12}", re.ASCII)
-# Our own identity may only borrow roles whose name starts this way, so other roles cannot work.
 CLEANUP_ROLE_ARN = re.compile(r"arn:aws:iam::(\d{12}):role/CloudCostGuardCleanup", re.ASCII)
 
 
@@ -75,7 +74,7 @@ def describe(db: Session, connection: AwsConnection) -> ConnectionOut:
             finished_at=scan.finished_at,
             has_errors=bool(scan.region_errors),
         ),
-        cleanup_available=bool(settings.cleanup_principal_arn),
+        cleanup_available=settings.cleanup_available,
         cleanup_external_id=connection.cleanup_external_id,
         cleanup_status=connection.cleanup_status,
         cleanup_error=connection.cleanup_error,
@@ -134,7 +133,7 @@ def download_template(connection: MyConnection) -> Response:
 
 @router.get("/connections/{connection_id}/cleanup-template")
 def download_cleanup_template(connection: MyConnection) -> Response:
-    if not settings.cleanup_principal_arn:
+    if not settings.cleanup_available:
         raise HTTPException(409, "Cleanup is not available here yet.")
     return Response(
         cleanup_role_template(connection),
@@ -145,7 +144,7 @@ def download_cleanup_template(connection: MyConnection) -> Response:
 
 @router.post("/connections/{connection_id}/verify", status_code=202)
 def verify_connection(body: AccountIn, connection: MyConnection, db: Db) -> ConnectionOut:
-    """Save the account. The worker then tests its role and scans, as the API holds no AWS keys."""
+    """Save the account. The worker then tests its role and scans, as the API holds no keys."""
     account = re.sub(r"[\s-]", "", body.account_number)  # AWS shows it as 1234-5678-9012
     if not ACCOUNT_NUMBER.fullmatch(account):
         raise HTTPException(400, "An AWS account number has 12 digits. Please check it.")

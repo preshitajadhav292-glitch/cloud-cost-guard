@@ -12,7 +12,7 @@ from app.aws.access import (
     AWS_CONFIG,
     HOME_REGION,
     RoleProblem,
-    check_role_needs_external_id,
+    check_role_needs_code,
     open_scan_session,
 )
 from app.models import AwsConnection, Cleanup, Finding, Scan
@@ -140,7 +140,7 @@ def _scan_region(db: Session, connection: AwsConnection, session, region: str) -
         looked_at = datetime.now(UTC)
         try:
             found = list(
-                check(ec2, cloudwatch, lambda item: get_price(db, region, item), looked_at)
+                check(ec2, cloudwatch, lambda item: get_price(db, session, region, item), looked_at)
             )
         except (ClientError, BotoCoreError, PriceMissing) as error:
             log.warning("%s failed in %s: %s", check.__name__, region, error)
@@ -169,7 +169,7 @@ def run_scan(db: Session, scan: Scan) -> None:
     try:
         session = open_scan_session(connection)
         if connection.status != "active":
-            check_role_needs_external_id(connection.scan_role_arn)
+            check_role_needs_code(connection.scan_role_arn, "scan")
     except RoleProblem as problem:
         db.refresh(connection, with_for_update=True)
         if connection.status != "disconnected":

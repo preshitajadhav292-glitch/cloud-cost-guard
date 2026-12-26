@@ -29,10 +29,14 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     email_from: str
 
-    # The one identity that users allow to borrow their scan role.
-    scanner_principal_arn: str
-    # A different identity, for the cleanup role. Leave it empty to run without cleanup.
-    cleanup_principal_arn: str = ""
+    # Where our public keys are published. A user's AWS checks our passes against them, so this
+    # address can never change: every role that users have made for us names it.
+    aws_issuer: str
+    # The private keys that sign the passes. Each worker gets only its own, and the API gets none.
+    # The pretend AWS does not check signatures, so with sample data they may stay empty.
+    scan_key: SecretStr = SecretStr("")
+    cleanup_key: SecretStr = SecretStr("")
+    cleanup_available: bool = False
 
 
 settings = Settings()

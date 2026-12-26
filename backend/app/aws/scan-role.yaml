@@ -4,10 +4,17 @@ Description: Lets Cloud Cost Guard read, but never change, what is running in th
 Parameters:
   ExternalId:
     Type: String
-    Default: "{external_id}"
+    Default: "{code}"
     Description: Your own code from Cloud Cost Guard. Leave it as it is.
 
 Resources:
+  # Tells this AWS account where to find the public key that checks our signed passes.
+  CloudCostGuard:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: "{issuer}"
+      ClientIdList: ["{audience}"]
+
   ScanRole:
     Type: AWS::IAM::Role
     Properties:
@@ -18,11 +25,12 @@ Resources:
         Statement:
           - Effect: Allow
             Principal:
-              AWS: "{principal_arn}"
-            Action: sts:AssumeRole
+              Federated: !Ref CloudCostGuard
+            Action: sts:AssumeRoleWithWebIdentity
             Condition:
               StringEquals:
-                sts:ExternalId: !Ref ExternalId
+                "{issuer_name}:aud": "{audience}"
+                "{issuer_name}:sub": !Ref ExternalId
       Policies:
         - PolicyName: ReadOnlyScan
           PolicyDocument:
@@ -37,6 +45,7 @@ Resources:
                   - ec2:DescribeSnapshots
                   - ec2:DescribeImages
                   - cloudwatch:GetMetricStatistics
+                  - pricing:GetProducts  # the public AWS price list
                 Resource: "*"
 
 Outputs:

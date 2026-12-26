@@ -18,8 +18,8 @@ x-backend: &backend
     SMTP_PORT: "1025"
     SMTP_TLS: "false"
     EMAIL_FROM: Cloud Cost Guard <hello@localhost.test>
-    SCANNER_PRINCIPAL_ARN: arn:aws:iam::123456789012:user/ccg-scanner
-    CLEANUP_PRINCIPAL_ARN: arn:aws:iam::123456789012:user/ccg-cleaner
+    AWS_ISSUER: https://localhost.test/aws   # the pretend AWS never looks at it
+    CLEANUP_AVAILABLE: "true"
 
 services:
   db:
@@ -72,28 +72,24 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  scan-worker:                             # does the scans, with keys that can only look
+  scan-worker:                             # does the scans, with passes that can only look
     <<: *backend
     command: ["python", "-m", "app.workers.scan"]
     stop_grace_period: 30s                 # time to put a half-done scan back
     environment:
       <<: *backend-env
       AWS_ENDPOINT_URL: http://fake-aws:5000   # talk to the pretend AWS, never the real one
-      AWS_ACCESS_KEY_ID: fake
-      AWS_SECRET_ACCESS_KEY: fake
     depends_on:
       fake-aws:
         condition: service_healthy
 
-  cleanup-worker:                          # does approved cleanups, with its own AWS keys
+  cleanup-worker:                          # does approved cleanups, with its own passes
     <<: *backend
     command: ["python", "-m", "app.workers.cleanup"]
     stop_grace_period: 60s                 # time to finish a cleanup that has started
     environment:
       <<: *backend-env
       AWS_ENDPOINT_URL: http://fake-aws:5000   # talk to the pretend AWS, never the real one
-      AWS_ACCESS_KEY_ID: fake-cleaner
-      AWS_SECRET_ACCESS_KEY: fake
     depends_on:
       fake-aws:
         condition: service_healthy

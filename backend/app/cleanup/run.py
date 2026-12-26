@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.aws.access import (
     AWS_CONFIG,
     RoleProblem,
-    check_role_needs_external_id,
+    check_role_needs_code,
     open_cleanup_session,
 )
 from app.cleanup.actions import ACTIONS, READ_ACTIONS, CleanupStopped
@@ -164,7 +164,7 @@ def check_next_role(db: Session) -> bool:
         return False
     try:
         open_cleanup_session(connection, READ_ACTIONS)
-        check_role_needs_external_id(connection.cleanup_role_arn)
+        check_role_needs_code(connection.cleanup_role_arn, "cleanup")
     except RoleProblem as problem:
         connection.cleanup_status, connection.cleanup_error = "failed", str(problem)
     except (ClientError, BotoCoreError):

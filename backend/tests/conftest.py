@@ -17,11 +17,21 @@ os.environ.update(
     SCANNER_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/scanner",
 )
 
-from fastapi.testclient import TestClient
+from datetime import UTC, datetime
 
-from app.database import engine
+import boto3
+from fastapi.testclient import TestClient
+from moto import mock_aws
+from moto.sts.models import STSBackend
+
+from app.database import engine, new_session
 from app.main import app
-from app.services import emails
+from app.models import User
+from app.scanner import run
+from app.services import emails, passwords
+from dev import fake_aws
+
+API = "/api/v1"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -60,5 +70,42 @@ def client(new_client):
 def outbox(monkeypatch):
     """Collects emails instead of sending them."""
     sent = []
-    monkeypatch.setattr(emails, "send_email", lambda *message: sent.append(message))
+    monkeypatch.setattr(emails, "deliver", lambda *message, **_: sent.append(message))
     return sent
+
+
+@pytest.fixture
+def aws(monkeypatch):
+    monkeypatch.setattr(
+        run, "_regions", lambda _: [fake_aws.MUMBAI]
+    )  # one region keeps the tests quick
+    monkeypatch.setattr(run, "refresh_rate", lambda _: None)
+    monkeypatch.setattr(STSBackend, "assume_role", STSBackend.assume_role)  # undone afterwards
+    with mock_aws():
+        fake_aws.check_external_id()
+        fake_aws.add_sample_waste({})
+        fake_aws.add_prices()
+        yield boto3.client("ec2", region_name=fake_aws.MUMBAI)
+
+
+@pytest.fixture
+def log_in(new_client):
+    """Logs in a new person by writing the login straight into the database."""
+
+    def log_in(email="riya@example.com"):
+        with new_session() as db:
+            db.add(
+                User(
+                    full_name="Riya",
+                    email=email,
+                    password_hash=passwords.hash_password("three random words"),
+                    email_verified_at=datetime.now(UTC),
+                )
+            )
+            db.commit()
+        client = new_client()
+        details = {"email": email, "password": "three random words"}
+        assert client.post(f"{API}/auth/login", json=details).status_code == 200
+        return client
+
+    return log_in

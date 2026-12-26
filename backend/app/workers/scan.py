@@ -1,4 +1,7 @@
-"""Takes scans off the to-do list, one at a time. Start with: python -m app.workers.scan"""
+"""Does the scans, one at a time, and sends the alert emails that follow from them.
+
+Start with: python -m app.workers.scan
+"""
 
 import logging
 import time
@@ -9,8 +12,9 @@ from sqlalchemy.exc import OperationalError
 
 from app.database import new_session
 from app.models import AwsConnection, Scan
-from app.scanner.queue import retry_stuck_scans, take_next_scan
+from app.scanner.queue import queue_daily_scans, retry_stuck_scans, take_next_scan
 from app.scanner.run import run_scan
+from app.services.alerts import prepare_alert, send_next_alert
 
 log = logging.getLogger("scan-worker")
 
@@ -43,7 +47,17 @@ def work_once() -> bool:
                 .values(status="failed", last_error="We could not reach AWS. Please try again.")
             )
             db.commit()
+        prepare_alert(db, db.get(AwsConnection, connection_id).user_id)
         return True
+
+
+def do_next_jobs() -> bool:
+    """Returns False when there was nothing to do."""
+    with new_session() as db:
+        queue_daily_scans(db)
+    scanned = work_once()
+    with new_session() as db:
+        return send_next_alert(db) or scanned
 
 
 def main() -> None:
@@ -52,10 +66,13 @@ def main() -> None:
     log.info("Waiting for scans")
     while True:
         try:
-            if not work_once():
+            if not do_next_jobs():
                 time.sleep(WAIT_SECONDS)
         except OperationalError:
             log.warning("The database is not answering, trying again")
+            time.sleep(WAIT_SECONDS)
+        except Exception:
+            log.exception("Something went wrong, trying again")
             time.sleep(WAIT_SECONDS)
 
 

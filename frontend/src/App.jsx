@@ -11,6 +11,7 @@ import Landing from './pages/Landing.jsx'
 import Login from './pages/Login.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
 import Signup from './pages/Signup.jsx'
+import Unsubscribe from './pages/Unsubscribe.jsx'
 import VerifyEmail from './pages/VerifyEmail.jsx'
 
 export default function App() {
@@ -27,11 +28,12 @@ export default function App() {
   if (checking) return <p className="loading">Loading…</p>
 
   const forgetUser = () => setUser(null)
+  const refreshUser = () => getMe().then(setUser, () => {})
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing user={user} />} />
-        <Route element={<MemberLayout user={user} onLogout={forgetUser} />}>
+        <Route element={<MemberLayout user={user} setUser={setUser} />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/connect" element={<Connect />} />
         </Route>
@@ -40,6 +42,7 @@ export default function App() {
           <Route path="/login" element={<Login user={user} onLogin={setUser} />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/unsubscribe" element={<Unsubscribe onDone={refreshUser} />} />
           <Route path="/reset-password" element={<ResetPassword onReset={forgetUser} />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

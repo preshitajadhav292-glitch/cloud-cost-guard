@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models import AwsConnection, Scan
+from app.services import india
 
 MAX_ATTEMPTS = 3
 STUCK_AFTER = timedelta(minutes=30)
@@ -25,8 +26,15 @@ def queue_scan(db: Session, connection: AwsConnection, trigger: str) -> bool:
 
 
 def queue_daily_scans(db: Session) -> int:
-    active = select(AwsConnection).where(AwsConnection.status == "active")
-    count = sum(queue_scan(db, connection, "daily") for connection in db.scalars(active).all())
+    """Queue every connected account that was not scanned since 2:00 AM India time.
+
+    The worker calls this all the time, so a scan missed while it was off is caught up later.
+    """
+    scanned = select(Scan.connection_id).where(Scan.queued_at >= india.last_daily_scan_time())
+    due = select(AwsConnection).where(
+        AwsConnection.status == "active", AwsConnection.id.not_in(scanned)
+    )
+    count = sum(queue_scan(db, connection, "daily") for connection in db.scalars(due).all())
     db.commit()
     return count
 

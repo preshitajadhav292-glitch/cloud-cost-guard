@@ -4,12 +4,12 @@ import { logout } from '../api/client.js'
 import logo from '../assets/logo-line.png'
 
 /** The frame around every page that needs a login. */
-export default function MemberLayout({ user, onLogout }) {
+export default function MemberLayout({ user, setUser }) {
   if (!user) return <Navigate to="/login" replace />
 
   async function leave() {
     await logout().catch(() => {}) // the next visit asks the server again
-    onLogout()
+    setUser(null)
   }
 
   return (
@@ -22,7 +22,7 @@ export default function MemberLayout({ user, onLogout }) {
           Log out
         </button>
       </header>
-      <Outlet />
+      <Outlet context={{ user, setUser }} />
     </>
   )
 }

@@ -9,6 +9,7 @@ import {
   scanNow,
 } from '../api/client.js'
 import useLive from '../api/useLive.js'
+import AlertSwitch from '../components/AlertSwitch.jsx'
 
 const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
 const price = (finding) =>
@@ -190,6 +191,8 @@ export default function Dashboard() {
             </ul>
           </section>
         )}
+
+        <AlertSwitch />
 
         <p>
           <Link to="/connect">Connect another AWS account</Link>

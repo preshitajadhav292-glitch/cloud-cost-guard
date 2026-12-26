@@ -40,5 +40,16 @@ def refresh_rate(db: Session) -> None:
     db.commit()
 
 
+def format_rupees(amount: int) -> str:
+    """Indian commas: ₹1,23,456."""
+    digits = str(amount)
+    start, end = digits[:-3], digits[-3:]
+    pairs = []
+    while start:
+        pairs.insert(0, start[-2:])
+        start = start[:-2]
+    return "₹" + ",".join([*pairs, end])
+
+
 def to_rupees(usd: Decimal, rate: FxRate) -> int:
     return round(usd * rate.usd_to_inr)

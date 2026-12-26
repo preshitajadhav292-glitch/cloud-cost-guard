@@ -28,6 +28,7 @@ Your laptop also runs a pretend AWS account with sample waste in it. It is free,
 1. Sign up, then choose **Connect AWS account**.
 2. Skip the AWS steps and paste this role: `arn:aws:iam::123456789012:role/CloudCostGuardScan`
 3. Choose **Check connection**, then go to your dashboard. The scan takes about 20 seconds.
+4. Open http://localhost:8025 to read the alert email. You get at most one a day.
 
 ## Run the API tests
 

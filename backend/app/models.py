@@ -140,3 +140,27 @@ class Finding(Base):
     first_seen_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
     last_seen_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
     closed_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
+class Alert(Base):
+    """One email to one person, on one day."""
+
+    __tablename__ = "alerts"
+
+    # Also the code in the unsubscribe link, so it is never shown anywhere else.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    alert_date: Mapped[date]
+    status: Mapped[str] = mapped_column(Text, server_default=FetchedValue())
+    attempts: Mapped[int] = mapped_column(server_default=FetchedValue())
+    next_try_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+    sent_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
+class AlertFinding(Base):
+    """Which findings were in which email. A finding is emailed only once."""
+
+    __tablename__ = "alert_findings"
+
+    alert_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("alerts.id"), primary_key=True)
+    finding_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("findings.id"), primary_key=True)

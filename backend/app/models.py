@@ -22,8 +22,9 @@ class User(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
     email: Mapped[str] = mapped_column(CITEXT)
-    password_hash: Mapped[str] = mapped_column(Text)
-    full_name: Mapped[str] = mapped_column(Text)
+    # Both are empty until the person confirms their email and chooses them.
+    password_hash: Mapped[str | None] = mapped_column(Text)
+    full_name: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str] = mapped_column(
         _enum("user_role", "user", "admin"), server_default=FetchedValue()
     )

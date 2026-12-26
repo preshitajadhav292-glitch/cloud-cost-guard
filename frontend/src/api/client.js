@@ -28,8 +28,9 @@ async function request(method, path, body) {
   throw new ApiError('Something went wrong on our side. Please try again.', response.status)
 }
 
-export const signup = (details) => request('POST', '/auth/signup', details)
-export const verifyEmail = (token) => request('POST', '/auth/verify-email', { token })
+export const signup = (email) => request('POST', '/auth/signup', { email })
+export const verifyEmail = (token, details) =>
+  request('POST', '/auth/verify-email', { token, ...details })
 export const login = (details) => request('POST', '/auth/login', details)
 export const logout = () => request('POST', '/auth/logout')
 export const forgotPassword = (email) => request('POST', '/auth/forgot-password', { email })

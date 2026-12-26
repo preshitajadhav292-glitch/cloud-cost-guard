@@ -1,5 +1,6 @@
 import logging
 import smtplib
+import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 
@@ -34,7 +35,8 @@ def deliver(to: str, subject: str, body: str, **headers: str) -> None:
     message.set_content(body)
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
         if settings.smtp_tls:
-            smtp.starttls()
+            # Without this check, Python would accept a fake mail server too.
+            smtp.starttls(context=ssl.create_default_context())
         if settings.smtp_user:
             smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value())
         smtp.send_message(message)
@@ -56,9 +58,9 @@ def _link(page: str, token: str) -> str:
 def send_verify_email(to: str, token: str) -> None:
     send_email(
         to,
-        "Confirm your email for Cloud Cost Guard",
+        "Finish signing up for Cloud Cost Guard",
         "Welcome to Cloud Cost Guard.\n\n"
-        f"Confirm your email address here:\n{_link('verify-email', token)}\n\n"
+        f"Choose your name and password here:\n{_link('verify-email', token)}\n\n"
         "The link works once, for 24 hours. If you did not sign up, ignore this email.\n",
     )
 

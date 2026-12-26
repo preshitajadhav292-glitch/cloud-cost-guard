@@ -22,6 +22,7 @@ ACCOUNT = fake_aws.ACCOUNT
 SCAN_ROLE = f"arn:aws:iam::{ACCOUNT}:role/CloudCostGuardScan"
 CLEANUP_ROLE = f"arn:aws:iam::{ACCOUNT}:role/CloudCostGuardCleanup"
 NOW = datetime(2026, 12, 25, 10, tzinfo=UTC)
+PASSWORD = {"password": "three random words"}
 
 
 @pytest.fixture
@@ -50,7 +51,8 @@ def prepare(client, name) -> dict:
 
 def approve(client, name) -> str:
     cleanup = prepare(client, name)
-    assert client.post(f"{API}/cleanups/{cleanup['id']}/approve").status_code == 202
+    response = client.post(f"{API}/cleanups/{cleanup['id']}/approve", json=PASSWORD)
+    assert response.status_code == 202, response.text
     return f"{API}/cleanups/{cleanup['id']}"
 
 
@@ -67,7 +69,7 @@ def test_nothing_happens_before_approval(riya, aws):
     assert aws.describe_volumes(VolumeIds=[request["resource_id"]])["Volumes"]
 
     assert riya.post(f"{API}/cleanups/{request['id']}/cancel").json()["status"] == "cancelled"
-    assert riya.post(f"{API}/cleanups/{request['id']}/approve").status_code == 409
+    assert riya.post(f"{API}/cleanups/{request['id']}/approve", json=PASSWORD).status_code == 409
     assert not cleanup_worker.work_once()
 
 
@@ -131,6 +133,36 @@ def test_protected_things_are_left_alone(riya, aws):
     assert aws.describe_volumes(VolumeIds=[volume])["Volumes"]
 
 
+def test_marked_as_needed_after_the_preview(riya, aws):
+    """The approval is still open in another tab."""
+    request = prepare(riya, "old-project-data")
+    finding = waste(riya)["old-project-data"]["id"]
+    assert riya.post(f"{API}/findings/{finding}/dismiss").status_code == 200
+    assert riya.post(f"{API}/cleanups/{request['id']}/approve", json=PASSWORD).status_code == 409
+    assert not cleanup_worker.work_once()
+
+    riya.post(f"{API}/findings/{finding}/reopen")
+    cleanup = approve(riya, "old-project-data")
+    with new_session() as db:  # both clicks at the very same moment
+        db.execute(update(Finding).where(Finding.id == finding).values(status="dismissed"))
+        db.commit()
+    cleanup_worker.work_once()
+    assert "marked it as needed" in riya.get(cleanup).json()["error"]
+    assert aws.describe_volumes(VolumeIds=[request["resource_id"]])["Volumes"]
+
+
+def test_permanent_deletes_need_the_password(riya):
+    url = f"{API}/cleanups/{prepare(riya, 'old-project-data')['id']}"
+    assert riya.post(f"{url}/approve").status_code == 403
+    for _ in range(5):
+        assert riya.post(f"{url}/approve", json={"password": "a wrong guess"}).status_code == 403
+    assert riya.post(f"{url}/approve", json=PASSWORD).status_code == 429  # no endless guessing
+    assert riya.get(url).json()["status"] == "awaiting_approval"
+
+    server = prepare(riya, "hackathon-server")["id"]  # can be undone, so no password
+    assert riya.post(f"{API}/cleanups/{server}/approve").status_code == 202
+
+
 def test_already_gone(riya, aws):
     cleanup = approve(riya, "old-project-data")
     aws.delete_volume(VolumeId=riya.get(cleanup).json()["resource_id"])
@@ -144,7 +176,7 @@ def test_old_requests_and_old_approvals_do_not_run(riya, aws):
     with new_session() as db:
         db.execute(update(Cleanup).values(expires_at=past))
         db.commit()
-    assert riya.post(f"{API}/cleanups/{request['id']}/approve").status_code == 409
+    assert riya.post(f"{API}/cleanups/{request['id']}/approve", json=PASSWORD).status_code == 409
 
     cleanup = approve(riya, "old-project-data")
     with new_session() as db:  # the worker was switched off for a while
@@ -305,6 +337,7 @@ class PretendClient:
         ({}, 30, "used again"),
         ({"State": {"Name": "stopped"}}, 2, "not running"),
         ({"Tags": [{"Key": "CostGuardProtect", "Value": "true"}]}, 2, "protected"),
+        ({"Tags": [{"Key": "costguardprotect", "Value": "TRUE "}]}, 2, "protected"),
         ({"Tags": [{"Key": "aws:autoscaling:groupName", "Value": "g"}]}, 2, "Auto Scaling"),
     ],
 )

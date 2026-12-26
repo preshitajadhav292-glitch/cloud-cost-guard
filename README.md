@@ -37,7 +37,8 @@ Cleanup uses a second, separate role, and nothing happens until you approve it.
 1. On your dashboard, choose **Stop it** on the idle server, then **Switch cleanup on**.
 2. Skip the AWS steps and paste this role: `arn:aws:iam::123456789012:role/CloudCostGuardCleanup`
 3. Go back to your dashboard, choose **Stop it** again, read the preview, then **Approve and stop the server**.
-4. Open **History** to see who approved it and what happened.
+4. Deleting something for good, such as the disk, also asks for your password.
+5. Open **History** to see who approved it and what happened.
 
 ## Run the API tests
 

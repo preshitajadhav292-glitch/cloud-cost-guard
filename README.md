@@ -73,17 +73,12 @@ The app has no AWS account and no AWS keys. It signs a short pass with a private
 Make the keys once, with the address of the live website:
 
 ```
-cd backend
-python -m app.aws.new_keys https://OUR-SITE.netlify.app/aws ../frontend/public/aws
+./go-live.sh https://OUR-SITE.netlify.app
 ```
 
-This writes the public keys into `frontend/public/aws`, to commit and publish with the website. It prints the private keys, which are secrets. Never make new keys or change the address after people have connected, because every role they made depends on both.
+This writes the public keys into `frontend/public/aws`, to commit and publish with the website. The private keys and the other secrets of the live site go into files that are never committed: `render.env` for the server, `jenkins/secrets.properties` for Jenkins, and `.env.aws` for the test below. Never make new keys or change the address after people have connected, because every role they made depends on both.
 
-```
-cp .env.aws.example .env.aws
-```
-
-Fill in the two values in `.env.aws`, stop the pretend setup, then start the real one:
+When the public keys are online, stop the pretend setup, then start the real one:
 
 ```
 docker compose down
@@ -109,11 +104,10 @@ The old and the new version share one database, and the website can be ahead of 
 
 ```
 cd jenkins
-cp secrets.example.properties secrets.properties
 docker compose up --build -d
 ```
 
-Fill in `secrets.properties` before the last command. It is never committed. Then open http://localhost:8081, log in as `admin`, open **cloud-cost-guard** and choose **Build Now**. That first run also switches on the check every 5 minutes.
+First fill in `jenkins/secrets.properties`, which `go-live.sh` made (see `secrets.example.properties` for what each line is). It is never committed. Then open http://localhost:8081, log in as `admin`, open **cloud-cost-guard** and choose **Build Now**. That first run also switches on the check every 5 minutes.
 
 To go back to an earlier version, choose **Build with Parameters** and give the 12 characters that the earlier run shows in its name. The tables stay as they are.
 

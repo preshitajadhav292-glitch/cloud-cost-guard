@@ -6,6 +6,7 @@
 *.pem
 *.key
 jenkins/secrets.properties
+render.env
 
 # Python
 __pycache__/

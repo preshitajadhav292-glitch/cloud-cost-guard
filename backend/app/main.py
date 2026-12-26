@@ -1,33 +1,18 @@
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 
 from app.api import alerts, auth, cleanups, connections, findings, health
 from app.config import settings
+from app.protect import LimitBody, check_request
 
-app = FastAPI(title="Cloud Cost Guard API")
-
-
-@app.middleware("http")
-async def refuse_other_websites(request: Request, call_next):
-    """Another website must not be able to change anything using a visitor's login."""
-    origin = request.headers.get("origin")
-    if request.method not in ("GET", "HEAD", "OPTIONS") and origin not in (
-        None,
-        settings.frontend_origin,
-    ):
-        return JSONResponse({"detail": "This website may not use the API."}, status_code=403)
-    return await call_next(request)
-
-
-# Browsers let only our own website read replies from this API.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[settings.frontend_origin],
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Content-Type"],
+# The website and the API share one address, so browsers let no other website read our replies.
+app = FastAPI(
+    title="Cloud Cost Guard API",
+    docs_url="/docs" if settings.api_docs else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if settings.api_docs else None,
 )
+app.middleware("http")(check_request)
+app.add_middleware(LimitBody)
 
 app.include_router(health.router)
 for module in (auth, alerts, connections, findings, cleanups):

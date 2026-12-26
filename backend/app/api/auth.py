@@ -33,7 +33,10 @@ class EmailIn(BaseModel):
 class FinishSignupIn(BaseModel):
     token: Token
     full_name: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00-\x1f\x7f]+$"
+        ),
     ]
     password: NewPassword
 
@@ -74,23 +77,20 @@ def _cookie_options() -> dict:
     return {"httponly": True, "secure": settings.cookie_secure, "samesite": "lax", "path": "/"}
 
 
-def _ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
-
-
 def _limit_emails(db: Db, request: Request, purpose: str, email: str) -> None:
     """Counted for each visitor, so a stranger cannot use up the tries of the person themselves.
 
     The second, higher limit stops many visitors together from flooding one inbox.
     """
-    check_attempts(db, f"{purpose}:{_ip(request)}:{email.lower()}", limit=5)
+    check_attempts(db, f"{purpose}:{request.state.visitor}:{email.lower()}", limit=5)
     check_attempts(db, f"{purpose}-email:{email.lower()}", limit=20)
 
 
 @router.post("/auth/signup", status_code=202)
 def signup(body: EmailIn, request: Request, db: Db, background: BackgroundTasks) -> Message:
     """Only asks for the email. The rest is chosen after opening the link that we send there."""
-    check_attempts(db, f"signup-ip:{_ip(request)}", limit=20)
+    # A whole college can share one address, so the limits for an address are high.
+    check_attempts(db, f"signup-ip:{request.state.visitor}", limit=100)
     _limit_emails(db, request, "signup", body.email)
 
     # The reply is the same for new and existing emails, so it does not reveal who has an account.
@@ -131,9 +131,9 @@ def verify_email(body: FinishSignupIn, db: Db) -> Message:
 
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, db: Db) -> UserOut:
-    ip = _ip(request)
+    ip = request.state.visitor
     account_key = f"login:{ip}:{body.email.lower()}"
-    check_attempts(db, f"login-ip:{ip}", limit=50)
+    check_attempts(db, f"login-ip:{ip}", limit=200)
     check_attempts(db, account_key, limit=5)
 
     user = db.scalar(select(User).where(User.email == body.email))
@@ -160,7 +160,7 @@ def logout(response: Response, db: Db, session: Annotated[str | None, Cookie()] 
 def forgot_password(
     body: EmailIn, request: Request, db: Db, background: BackgroundTasks
 ) -> Message:
-    check_attempts(db, f"forgot-ip:{_ip(request)}", limit=20)
+    check_attempts(db, f"forgot-ip:{request.state.visitor}", limit=20)
     _limit_emails(db, request, "forgot", body.email)
 
     user = db.scalar(select(User).where(User.email == body.email))

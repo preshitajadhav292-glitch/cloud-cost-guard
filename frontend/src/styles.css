@@ -411,6 +411,22 @@ code {
   background: var(--soft);
 }
 
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--teal);
+}
+
 .note h2 {
   margin-bottom: 0.5rem;
   font-size: 1.375rem;

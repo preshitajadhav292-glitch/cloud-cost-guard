@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { getMe } from './api/client.js'
 import AccountLayout from './components/AccountLayout.jsx'
 import MemberLayout from './components/MemberLayout.jsx'
+import Waking from './components/Waking.jsx'
 import AccountDeleted from './pages/AccountDeleted.jsx'
 import CleanupRole from './pages/CleanupRole.jsx'
 import Connect from './pages/Connect.jsx'
@@ -43,17 +44,22 @@ export default function App() {
     return () => window.removeEventListener('logged-out', loggedOut)
   }, [checkLogin])
 
-  if (checking) return <p className="loading">Loading…</p>
-
   const forgetUser = () => setUser(null)
   const refreshUser = () => getMe().then(setUser, () => {})
   return (
     <BrowserRouter>
+      <Waking />
       <Routes>
         <Route path="/" element={<Landing user={user} />} />
         <Route
           element={
-            <MemberLayout user={user} setUser={setUser} problem={problem} onRetry={checkLogin} />
+            <MemberLayout
+              user={user}
+              setUser={setUser}
+              checking={checking}
+              problem={problem}
+              onRetry={checkLogin}
+            />
           }
         >
           <Route path="/dashboard" element={<Dashboard />} />

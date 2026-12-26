@@ -1,0 +1,21 @@
+name: Daily scan
+
+# The free server sleeps when nobody visits. This wakes it once a night, and then its worker does
+# the scans that were due at 2:00 AM India time.
+
+on:
+  schedule:
+    - cron: "35 20 * * *"      # 2:05 AM in India. GitHub can start it late.
+  workflow_dispatch:           # adds a button to run it by hand
+
+permissions: {}
+
+jobs:
+  wake:
+    if: vars.SERVER_URL != ''  # set in the repository settings on hosting day
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: curl --fail --silent --show-error --max-time 90 --retry 5 --retry-delay 10 --retry-all-errors "$SERVER_URL/healthz"
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL }}

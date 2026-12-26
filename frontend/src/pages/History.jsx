@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { getHistory } from '../api/client.js'
+import { useApi } from '../api/context.js'
 import Problem from '../components/Problem.jsx'
 import { rupees, when } from '../format.js'
 
@@ -8,6 +8,7 @@ const PAGE = 50
 const WHO = { user: 'You', system: 'System', admin: 'Admin' }
 
 export default function History() {
+  const { getHistory } = useApi()
   const [entries, setEntries] = useState(null)
   const [hasMore, setHasMore] = useState(false)
   const [error, setError] = useState('')

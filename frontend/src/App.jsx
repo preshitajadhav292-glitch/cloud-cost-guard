@@ -3,9 +3,11 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
 import { getMe } from './api/client.js'
 import AccountLayout from './components/AccountLayout.jsx'
+import DemoLayout from './components/DemoLayout.jsx'
 import MemberLayout from './components/MemberLayout.jsx'
 import Waking from './components/Waking.jsx'
 import AccountDeleted from './pages/AccountDeleted.jsx'
+import Admin from './pages/Admin.jsx'
 import CleanupRole from './pages/CleanupRole.jsx'
 import Connect from './pages/Connect.jsx'
 import Dashboard from './pages/Dashboard.jsx'
@@ -66,7 +68,12 @@ export default function App() {
           <Route path="/connect" element={<Connect />} />
           <Route path="/cleanup-role/:id" element={<CleanupRole />} />
           <Route path="/history" element={<History />} />
+          <Route path="/admin" element={<Admin />} />
           <Route path="/delete-account" element={<DeleteAccount />} />
+        </Route>
+        <Route element={<DemoLayout user={user} />}>
+          <Route path="/demo" element={<Dashboard isDemo />} />
+          <Route path="/demo/history" element={<History />} />
         </Route>
         <Route path="/privacy" element={<Privacy />} />
         <Route element={<AccountLayout />}>

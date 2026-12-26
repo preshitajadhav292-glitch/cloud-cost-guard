@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
+
+// These pages need nothing from the server, so nobody there is waiting for it.
+const WORKS_WITHOUT = ['/', '/demo', '/demo/history', '/privacy']
 
 /** Explains the wait when nobody used the site for a while and the free server fell asleep. */
 export default function Waking() {
   const [waking, setWaking] = useState(false)
+  const { pathname } = useLocation()
 
   useEffect(() => {
     const show = () => setWaking(true)
@@ -17,7 +22,7 @@ export default function Waking() {
 
   return (
     <div role="status">
-      {waking && (
+      {waking && !WORKS_WITHOUT.includes(pathname) && (
         <p className="waking">
           Our free server was asleep and is waking up. This can take a minute, so please keep this
           page open.

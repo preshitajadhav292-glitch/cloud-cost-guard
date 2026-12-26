@@ -35,6 +35,7 @@ export default function MemberLayout({ user, setUser, checking, problem, onRetry
         <nav>
           <NavLink to="/dashboard">Waste</NavLink>
           <NavLink to="/history">History</NavLink>
+          {user.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
           <button type="button" className="link" onClick={leave}>
             Log out
           </button>

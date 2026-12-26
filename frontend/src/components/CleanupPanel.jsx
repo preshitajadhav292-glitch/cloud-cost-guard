@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
-import { approveCleanup, cancelCleanup, prepareCleanup } from '../api/client.js'
+import { useApi } from '../api/context.js'
 import { price } from '../format.js'
 import Field from './Field.jsx'
 
@@ -55,6 +55,7 @@ function CleanupIsOff({ connection }) {
 }
 
 function Approval({ finding, onApproved, onClose }) {
+  const { approveCleanup, cancelCleanup, prepareCleanup } = useApi()
   const [request, setRequest] = useState(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -68,7 +69,7 @@ function Approval({ finding, onApproved, onClose }) {
     return () => {
       closed = true
     }
-  }, [finding.id])
+  }, [finding.id, prepareCleanup])
 
   async function approve(event) {
     event.preventDefault()
@@ -114,7 +115,7 @@ function Approval({ finding, onApproved, onClose }) {
             </div>
           </dl>
           <form onSubmit={approve}>
-            {!request.can_undo && (
+            {!request.can_undo && !request.is_pretend && (
               <Field
                 label="Your Cloud Cost Guard password"
                 name="password"

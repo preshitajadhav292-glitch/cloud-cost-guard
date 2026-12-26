@@ -103,6 +103,8 @@ export const cancelCleanup = (id) => request('POST', `/cleanups/${id}/cancel`)
 export const getHistory = (before) =>
   request('GET', before ? `/audit-log?before=${before}` : '/audit-log')
 
+export const getAdminTotals = () => request('GET', '/admin/totals')
+
 export const dismissFinding = (id) => request('POST', `/findings/${id}/dismiss`)
 export const reopenFinding = (id) => request('POST', `/findings/${id}/reopen`)
 

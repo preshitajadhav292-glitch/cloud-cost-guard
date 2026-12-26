@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import alerts, auth, cleanups, connections, findings, health
+from app.api import admin, alerts, auth, cleanups, connections, findings, health
 from app.config import settings
 from app.protect import LimitBody, check_request
 
@@ -15,5 +15,5 @@ app.middleware("http")(check_request)
 app.add_middleware(LimitBody)
 
 app.include_router(health.router)
-for module in (auth, alerts, connections, findings, cleanups):
+for module in (auth, alerts, connections, findings, cleanups, admin):
     app.include_router(module.router, prefix="/api/v1")

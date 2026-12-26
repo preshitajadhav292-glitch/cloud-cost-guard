@@ -118,31 +118,390 @@ form {
   font-weight: 600;
 }
 
-/* Landing page */
+/* Landing page and its sample account */
+
+.wide {
+  padding-inline: max(1.5rem, (100% - 1110px) / 2);
+}
+
+.landing h1 {
+  font-size: clamp(2.4rem, 6vw, 3.6rem);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+}
+
+.landing h3 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.landing section {
+  scroll-margin-top: 1rem;
+}
+
+.landing main > section,
+.landing .band > section {
+  display: grid;
+  gap: 2rem;
+  padding-block: 4.5rem;
+}
 
 .hero {
-  min-height: 100vh;
-  padding: 1.5rem clamp(1.5rem, 6vw, 5rem);
   background: var(--glow);
 }
 
+.hero header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.75rem;
+  padding-block: 1rem;
+}
+
 .hero header img {
-  width: min(280px, 60vw);
+  width: min(260px, 60vw);
 }
 
-.hero main {
+.hero header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.hero header nav a {
+  padding: 0.65rem 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.opening {
   display: grid;
-  gap: 1.5rem;
-  max-width: 42rem;
-  padding-top: 12vh;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  align-items: center;
+  gap: 3rem;
+  padding-block: 2.5rem 4.25rem;
 }
 
-.hero h1 {
-  font-size: clamp(2.4rem, 7vw, 3.6rem);
+.opening > div {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
 }
 
-.hero p {
+.opening p {
+  max-width: 34em;
+}
+
+.opening h1 + p {
   font-size: 1.25rem;
+}
+
+.board {
+  padding: 1.5rem;
+  border-radius: 18px;
+  background: #fffdf5;
+  box-shadow:
+    0 6px 0 #e3b04a,
+    0 22px 36px rgb(138 92 0 / 0.22);
+}
+
+.board .tag {
+  margin-bottom: 0.75rem;
+  color: var(--quiet);
+  font-weight: 600;
+}
+
+.meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 10px;
+  background: var(--teal);
+  color: #fff6d2;
+}
+
+.meter strong {
+  font-size: 2.75rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.board ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 1.5rem 0.4rem;
+  padding: 1.6rem 0 0;
+  list-style: none;
+}
+
+.board li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.6rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.board li strong {
+  font-weight: 600;
+}
+
+.price {
+  color: #a83c06;
+  font-weight: 600;
+}
+
+[aria-pressed='false'] ~ .price {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
+.rocker,
+.dial {
+  position: relative;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* A wall switch: the lit half is the one pressed in. */
+.rocker {
+  width: 74px;
+  border-radius: 10px;
+  background: #ead9a8;
+  box-shadow: inset 0 0 0 3px #c9b277;
+}
+
+.rocker span {
+  position: absolute;
+  inset: 6px;
+  border-radius: 6px;
+  background: linear-gradient(#fff 50%, #f3e8c8 50%);
+}
+
+.rocker[aria-pressed='true'] span {
+  background: linear-gradient(#ffe3a3 50%, #fff 50%);
+}
+
+.rocker span::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #c9b277;
+  transform: translate(-50%, -50%);
+}
+
+.rocker[aria-pressed='true'] span::after {
+  background: #f0531c;
+}
+
+/* A round dial, because an oversized server is turned down, not switched off. */
+.dial {
+  width: 88px;
+}
+
+.dial span {
+  position: absolute;
+  inset: 16px 4px;
+  border: 9px solid #ead9a8;
+  border-radius: 50%;
+  outline: 3px solid #c9b277;
+  background: #fff;
+  transition: transform 0.2s;
+}
+
+.dial[aria-pressed='true'] span {
+  transform: rotate(110deg);
+}
+
+.dial span::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 20px;
+  border-radius: 3px;
+  background: #c9b277;
+}
+
+.dial[aria-pressed='true'] span::after {
+  background: #f0531c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dial span {
+    transition: none;
+  }
+}
+
+.stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stages li,
+.figures section {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding-top: 1.1rem;
+  border-top: 4px solid #ffb02e;
+}
+
+.band {
+  background: var(--soft);
+}
+
+.rules {
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.rules th,
+.rules td {
+  padding: 0.95rem 1rem 0.95rem 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.rules th {
+  font-weight: 600;
+}
+
+.rules thead th {
+  color: var(--quiet);
+}
+
+/* On a phone each row becomes a small list, so nobody has to scroll sideways. */
+@media (max-width: 820px) {
+  .rules thead {
+    display: none;
+  }
+
+  .rules tr,
+  .rules th,
+  .rules td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .rules tr {
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .rules tbody th {
+    font-size: 1.25rem;
+  }
+
+  .rules td::before {
+    content: attr(data-label);
+    margin-right: 0.4rem;
+    color: var(--quiet);
+  }
+}
+
+.landing .safety {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 2rem 3.5rem;
+}
+
+.safety div {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+}
+
+.price-band {
+  background: #ffb02e;
+}
+
+.price-band section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.75rem 4rem;
+  padding-block: 4rem;
+}
+
+.price-band section > div {
+  flex: 1 1 320px;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.price-band .button {
+  background: var(--teal);
+  color: #fff;
+}
+
+.zero {
+  font-size: clamp(5rem, 16vw, 8.25rem);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+}
+
+.landing footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.75rem;
+  padding-block: 1.5rem;
+  color: var(--quiet);
+}
+
+.landing footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-left: auto;
+}
+
+.landing footer a {
+  padding: 0.65rem 0;
+}
+
+/* Admin page */
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 2rem 2.5rem;
+}
+
+.content .figures h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.figure {
+  font-size: clamp(3rem, 7vw, 4.75rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 
 .actions {

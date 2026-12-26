@@ -1,14 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import {
-  disconnect,
-  dismissFinding,
-  getDashboard,
-  reopenFinding,
-  scanNow,
-  switchCleanupOff,
-} from '../api/client.js'
+import { useApi } from '../api/context.js'
 import useLive from '../api/useLive.js'
 import AlertSwitch from '../components/AlertSwitch.jsx'
 import Finding, { isCleaning } from '../components/Finding.jsx'
@@ -32,7 +25,9 @@ function scanNote({ status, last_error: error, last_scan: scan }) {
   return `Last scan ${when(scan.finished_at)}`
 }
 
-export default function Dashboard() {
+export default function Dashboard({ isDemo = false }) {
+  const { disconnect, dismissFinding, getDashboard, reopenFinding, scanNow, switchCleanupOff } =
+    useApi()
   const { data, error, setError, refresh, busy } = useLive(getDashboard, isBusy)
   const [sending, setSending] = useState(false)
 
@@ -114,7 +109,7 @@ export default function Dashboard() {
           ) : (
             <Link to="/connect">Fix the connection</Link>
           )}
-          {connection.cleanup_status === 'active' && (
+          {connection.cleanup_status === 'active' && !isDemo && (
             <button
               type="button"
               className="link"
@@ -124,14 +119,16 @@ export default function Dashboard() {
               Switch cleanup off
             </button>
           )}
-          <button
-            type="button"
-            className="link"
-            disabled={sending}
-            onClick={() => askToDisconnect(connection)}
-          >
-            Disconnect
-          </button>
+          {!isDemo && (
+            <button
+              type="button"
+              className="link"
+              disabled={sending}
+              onClick={() => askToDisconnect(connection)}
+            >
+              Disconnect
+            </button>
+          )}
         </section>
       ))}
 
@@ -185,11 +182,14 @@ export default function Dashboard() {
           </section>
         )}
 
-        <AlertSwitch />
-
-        <p>
-          <Link to="/connect">Connect another AWS account</Link>
-        </p>
+        {!isDemo && (
+          <>
+            <AlertSwitch />
+            <p>
+              <Link to="/connect">Connect another AWS account</Link>
+            </p>
+          </>
+        )}
       </div>
     </main>
   )

@@ -64,6 +64,10 @@ export default function Privacy() {
             We do not sell your data or show adverts. The companies that host this website and
             deliver its emails handle your data for us. Nobody else gets it.
           </p>
+          <p>
+            Our admin page shows only totals for everyone together: how many people signed up, how
+            much waste was found and how much was saved.
+          </p>
           <p>We use one cookie, to keep you logged in. There is no tracking.</p>
         </section>
 

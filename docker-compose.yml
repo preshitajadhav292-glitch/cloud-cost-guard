@@ -102,6 +102,7 @@ services:
     build: ./frontend
     environment:
       API_ADDRESS: http://api:8000         # /api on the website is passed on to here
+      VITE_CLEANUP: "on"                   # the home page may promise cleanup
     volumes:
       - ./frontend/src:/srv/src:ro
     ports:

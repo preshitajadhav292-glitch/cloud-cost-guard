@@ -42,6 +42,21 @@ Cleanup uses a second, separate role, and nothing happens until you approve it.
 4. Deleting something for good, such as the disk, also asks for your password.
 5. Open **History** to see who approved it and what happened.
 
+### See the admin page
+
+It shows totals for everyone together: users, waste found and money saved. Nobody can become an admin through the website, only in the database:
+
+```
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+UPDATE users SET role = 'admin', is_internal = true WHERE email = 'you@example.com';
+```
+
+Load the website again and choose **Admin**. `is_internal` leaves your own account out of the totals, so they count real users only.
+
+### The live demo
+
+http://localhost:5173/demo runs in the browser only, on invented data in `frontend/src/demo`. It never talks to the server.
+
 ## Run the API tests
 
 With the app running, in a second terminal:

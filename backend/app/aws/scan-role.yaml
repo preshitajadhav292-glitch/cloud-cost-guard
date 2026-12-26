@@ -40,6 +40,6 @@ Resources:
                 Resource: "*"
 
 Outputs:
-  RoleArn:
-    Description: Paste this into Cloud Cost Guard.
-    Value: !GetAtt ScanRole.Arn
+  AccountNumber:
+    Description: Type this into Cloud Cost Guard.
+    Value: !Ref AWS::AccountId

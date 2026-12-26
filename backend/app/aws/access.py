@@ -34,6 +34,22 @@ def scan_role_template(connection: AwsConnection) -> str:
     return _template("scan-role.yaml", connection.external_id, settings.scanner_principal_arn)
 
 
+def scan_role_command(connection: AwsConnection) -> str:
+    """Creates the scan role when pasted into AWS CloudShell, then shows the account number.
+
+    Running it again updates the same role. The code is passed separately as well, because
+    AWS otherwise keeps the old code when it updates a role.
+    """
+    return f"""cat > scan-role.yaml <<'END'
+{scan_role_template(connection).rstrip()}
+END
+aws cloudformation deploy --region {HOME_REGION} --stack-name cloud-cost-guard \\
+  --template-file scan-role.yaml --capabilities CAPABILITY_NAMED_IAM \\
+  --parameter-overrides ExternalId={connection.external_id} &&
+  echo "Done. Your AWS account number is $(aws sts get-caller-identity --query Account --output text)"
+"""
+
+
 def cleanup_role_template(connection: AwsConnection) -> str:
     return _template(
         "cleanup-role.yaml", connection.cleanup_external_id, settings.cleanup_principal_arn
@@ -58,8 +74,8 @@ def _open_session(role_arn: str, external_id: str, **options) -> boto3.Session:
         if not _is_refusal(error):
             raise
         raise RoleProblem(
-            "AWS did not let us use this role. Check that the stack finished, "
-            "that the ARN is correct, and that you used the role file from this page."
+            "AWS did not let us use this role. If you just created it, wait a minute and try again. "
+            "If not, check what you typed, then create the role again with the steps on this page."
         ) from error
     return boto3.Session(
         aws_access_key_id=credentials["AccessKeyId"],
@@ -97,5 +113,5 @@ def check_role_needs_external_id(role_arn: str) -> None:
         raise
     raise RoleProblem(
         "This role does not check your code, so it is not safe to use. "
-        "Please create it again with the role file from this page."
+        "Please create it again with the steps on this page."
     )

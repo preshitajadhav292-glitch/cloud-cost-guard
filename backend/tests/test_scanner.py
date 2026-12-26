@@ -187,9 +187,10 @@ def test_right_price_is_picked(monkeypatch, item, expected):
 # Whole scans, against the pretend AWS.
 
 
-def connect(client, role=ROLE) -> str:
+def connect(client) -> str:
     connection = client.post(f"{API}/connections").json()["id"]
-    response = client.post(f"{API}/connections/{connection}/verify", json={"role_arn": role})
+    account = {"account_number": fake_aws.ACCOUNT}
+    response = client.post(f"{API}/connections/{connection}/verify", json=account)
     assert response.status_code == 202, response.text
     return f"{API}/connections/{connection}"
 
@@ -327,7 +328,8 @@ def test_other_people_cannot_see_or_change_anything(aws, log_in):
         ("POST", f"{API}/findings/{finding}/dismiss"),
     ]:
         assert arjun.request(method, path).status_code == 404
-    assert arjun.post(f"{connection}/verify", json={"role_arn": ROLE}).status_code == 404
+    account = {"account_number": fake_aws.ACCOUNT}
+    assert arjun.post(f"{connection}/verify", json=account).status_code == 404
 
 
 def test_login_is_needed(client):
@@ -336,21 +338,38 @@ def test_login_is_needed(client):
 
 
 @pytest.mark.parametrize(
-    "arn",
-    [
-        "",
-        "arn:aws:iam::123456789012:role/Admin",
-        "arn:aws:iam::123456789012:user/CloudCostGuardScan",
-        "arn:aws:iam::12345:role/CloudCostGuardScan",
-        f"{ROLE}/../Admin",
-        f"{ROLE} arn:aws:iam::123456789012:role/Admin",
-    ],
+    "number",
+    ["", "12345", "1234567890123", "१२३४५६७८९०१२", "arn:aws:iam::123456789012:role/Admin"],
 )
-def test_wrong_role_names_are_refused(log_in, arn):
+def test_wrong_account_numbers_are_refused(log_in, number):
     riya = log_in()
     connection = riya.post(f"{API}/connections").json()["id"]
-    response = riya.post(f"{API}/connections/{connection}/verify", json={"role_arn": arn})
+    account = {"account_number": number}
+    response = riya.post(f"{API}/connections/{connection}/verify", json=account)
     assert response.status_code == 400
+
+
+def test_account_number_can_be_typed_the_way_aws_shows_it(log_in):
+    riya = log_in()
+    connection = riya.post(f"{API}/connections").json()["id"]
+    account = {"account_number": " 1234-5678 9012 "}
+    answer = riya.post(f"{API}/connections/{connection}/verify", json=account)
+    assert answer.json()["aws_account_id"] == "123456789012"
+    with new_session() as db:
+        assert db.scalar(select(AwsConnection.scan_role_arn)) == ROLE
+
+
+def test_command_holds_the_same_role_as_the_file(aws, log_in):
+    riya = log_in()
+    connection = riya.post(f"{API}/connections").json()
+    command = connection["setup_command"]
+    template = riya.get(f"{API}/connections/{connection['id']}/template").text
+    assert template.strip() == command.split("<<'END'\n")[1].split("\nEND\n")[0]
+    assert f"--parameter-overrides ExternalId={connection['external_id']} " in command
+
+    done = connect(riya)
+    work_once()
+    assert riya.get(done).json()["setup_command"] is None  # not needed any more
 
 
 def test_role_file_is_read_only_and_personal(log_in):

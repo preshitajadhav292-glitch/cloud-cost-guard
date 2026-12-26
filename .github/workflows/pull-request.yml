@@ -15,8 +15,10 @@ jobs:
       run:
         working-directory: backend
     env:                       # a throwaway database that lives only during this check
-      DB_USER: test
-      DB_PASSWORD: test
+      DB_OWNER: test
+      DB_OWNER_PASSWORD: test
+      DB_USER: test_app
+      DB_PASSWORD: test_app
       DB_NAME: test
       FRONTEND_ORIGIN: http://localhost:5173
     services:

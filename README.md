@@ -21,6 +21,8 @@ Then open:
 
 Press Ctrl+C to stop.
 
+If you made your `.env` before December 26, 2026, add a line with a password of your own: `APP_DB_PASSWORD=...`. The app now has its own database login, which cannot change tables or erase the history.
+
 ### Try a scan without an AWS account
 
 Your laptop also runs a pretend AWS account with sample waste in it. It is free, and nothing leaves your laptop.
@@ -45,7 +47,7 @@ Cleanup uses a second, separate role, and nothing happens until you approve it.
 With the app running, in a second terminal:
 
 ```
-docker compose run --rm -v ./backend:/work -w /work --user root api \
+docker compose run --rm -v ./backend:/work -w /work --user root migrate \
   sh -c "pip install -q -r requirements-dev.txt && ruff check . && pytest -p no:cacheprovider"
 ```
 

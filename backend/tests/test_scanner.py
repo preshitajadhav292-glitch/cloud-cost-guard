@@ -176,7 +176,7 @@ def test_right_price_is_picked(monkeypatch, item, expected):
     client = PretendClient(get_products={"PriceList": answer})
     client.client = lambda *_, **__: client  # a session that opens this same client
     with new_session() as db:
-        db.execute(text("TRUNCATE price_cache"))
+        db.execute(text("DELETE FROM price_cache"))
         db.commit()
         assert prices.get_price(db, client, MUMBAI, item) == Decimal(expected)
         client.answers = {}  # the second time it comes from our own table

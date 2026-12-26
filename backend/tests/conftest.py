@@ -8,6 +8,7 @@ from alembic.config import Config
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from psycopg import sql
+from sqlalchemy import create_engine
 
 
 def new_key() -> str:
@@ -54,8 +55,8 @@ API = "/api/v1"
 def database():
     with psycopg.connect(
         host=os.environ.get("DB_HOST", "localhost"),
-        user=os.environ["DB_USER"],
-        password=os.environ["DB_PASSWORD"],
+        user=os.environ["DB_OWNER"],
+        password=os.environ["DB_OWNER_PASSWORD"],
         dbname=MAIN_DB,
         autocommit=True,
     ) as connection:
@@ -65,9 +66,17 @@ def database():
     command.upgrade(Config("alembic.ini"), "head")
 
 
+@pytest.fixture(scope="session")
+def owner(database):
+    """The login that owns the tables. The app itself uses the smaller one."""
+    return create_engine(
+        engine.url.set(username=os.environ["DB_OWNER"], password=os.environ["DB_OWNER_PASSWORD"])
+    )
+
+
 @pytest.fixture(autouse=True)
-def empty_tables():
-    with engine.begin() as connection:
+def empty_tables(owner):
+    with owner.begin() as connection:
         connection.exec_driver_sql("TRUNCATE users, attempts CASCADE")
 
 

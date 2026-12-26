@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     frontend_origin: str
     cookie_secure: bool = True  # only the laptop setup turns this off, because it has no HTTPS
 
+    # The same value is set in Netlify. With it, only requests from our website get in.
+    # Empty on the laptop, where there is no Netlify.
+    netlify_proxy_secret: SecretStr = SecretStr("")
+    api_docs: bool = False  # the /docs page, only for the laptop
+
     smtp_host: str
     smtp_port: int = 587
     smtp_tls: bool = True

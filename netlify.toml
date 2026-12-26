@@ -1,0 +1,39 @@
+# How Netlify builds and serves the live website. Your laptop does not use this file.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+# Everything under /api is passed on to our server, so visitors only ever see one address.
+# On hosting day: put in the server's address, remove the # signs, and set NETLIFY_PROXY_SECRET
+# to the same long random value in Netlify and on the server. Never write the value here.
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://SERVER-ADDRESS/api/:splat"
+#   status = 200
+#   force = true
+#   signed = "NETLIFY_PROXY_SECRET"
+
+# Every other address is a page inside the React app.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Only our own files may run or load, and no other website may show ours inside a frame.
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Referrer-Policy = "same-origin"
+    Strict-Transport-Security = "max-age=31536000"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+
+# These file names change whenever the content does, so browsers may keep them for a year.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

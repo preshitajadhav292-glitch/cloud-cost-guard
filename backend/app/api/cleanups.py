@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -229,7 +229,9 @@ def switch_cleanup_off(connection: MyConnection, user: CurrentUser, db: Db) -> C
 
 
 @router.get("/audit-log")
-def history(user: CurrentUser, db: Db, before: int | None = None) -> list[HistoryEntry]:
+def history(
+    user: CurrentUser, db: Db, before: Annotated[int | None, Query(ge=1, lt=2**63)] = None
+) -> list[HistoryEntry]:
     """The newest 50 entries, or the 50 before the entry with this ID."""
     mine = select(AuditEntry).where(AuditEntry.user_id == user.id)
     if before:

@@ -40,6 +40,10 @@ export default function MemberLayout({ user, setUser, problem, onRetry }) {
         </nav>
       </header>
       <Outlet context={{ user, setUser }} />
+      <footer className="foot">
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/delete-account">Delete my account</Link>
+      </footer>
     </>
   )
 }

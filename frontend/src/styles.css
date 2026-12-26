@@ -207,6 +207,7 @@ form {
 .member-bar,
 .totals,
 .strip,
+.foot,
 .content {
   padding-inline: max(1.5rem, (100% - 1110px) / 2);
 }
@@ -244,6 +245,39 @@ form {
   display: grid;
   gap: 1.5rem;
   padding-block: 2.25rem 4rem;
+}
+
+.narrow > * {
+  max-width: 44rem;
+}
+
+.narrow form {
+  justify-items: start;
+}
+
+.narrow .field {
+  width: min(24rem, 100%);
+}
+
+.privacy section {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.privacy section h2 {
+  font-size: 1.5rem;
+}
+
+.privacy ul {
+  padding-left: 1.25rem;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--rule);
 }
 
 .link {

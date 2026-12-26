@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.config import settings
 from app.database import Db
 from app.models import EmailToken, User, UserSession
-from app.services import emails, tokens
+from app.services import emails, forget, tokens
 from app.services.attempts import check_attempts, clear_attempts
 from app.services.passwords import hash_password, password_matches
 
@@ -46,6 +46,10 @@ class ResetPasswordIn(BaseModel):
     password: NewPassword
 
 
+class PasswordIn(BaseModel):
+    password: Annotated[str, Field(max_length=128)]
+
+
 class Message(BaseModel):
     message: str
 
@@ -71,6 +75,17 @@ def get_current_user(db: Db, session: Annotated[str | None, Cookie()] = None) ->
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def confirm_password(db: Db, user: User, password: str) -> None:
+    """Someone at a computer that was left logged in must not be able to delete things for good."""
+    if not password:
+        raise HTTPException(403, "Type your password to confirm this.")
+    key = f"confirm:{user.id}"
+    check_attempts(db, key, limit=5)
+    if not password_matches(password, user.password_hash):
+        raise HTTPException(403, "Wrong password. Nothing was changed.")
+    clear_attempts(db, key)
 
 
 def _cookie_options() -> dict:
@@ -192,3 +207,16 @@ def reset_password(body: ResetPasswordIn, db: Db) -> Message:
 @router.get("/me")
 def me(user: CurrentUser) -> UserOut:
     return UserOut.model_validate(user)
+
+
+@router.post("/me/delete")
+def delete_me(
+    body: PasswordIn, user: CurrentUser, response: Response, db: Db, background: BackgroundTasks
+) -> Message:
+    confirm_password(db, user, body.password)
+    email = user.email
+    if not forget.delete_user(db, user):
+        raise HTTPException(409, "A cleanup is going on. Please try again in a minute.")
+    response.delete_cookie(COOKIE, **_cookie_options())
+    background.add_task(emails.send_account_deleted, email)
+    return Message(message="Your account and its data are deleted.")

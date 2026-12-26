@@ -4,7 +4,7 @@ Start with: python -m app.workers.scan
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import update
 from sqlalchemy.exc import OperationalError
@@ -20,11 +20,13 @@ from app.scanner.queue import (
 )
 from app.scanner.run import run_scan
 from app.services.alerts import prepare_alert, send_next_alert
+from app.services.forget import tidy_up
 from app.workers import stop
 
 log = logging.getLogger("scan-worker")
 
 WAIT_SECONDS = 2
+TIDY_UP_EVERY = timedelta(hours=1)
 
 
 def work_once() -> bool:
@@ -60,7 +62,9 @@ def work_once() -> bool:
                 .values(status="failed", last_error="We could not reach AWS. Please try again.")
             )
             db.commit()
-        prepare_alert(db, db.get(AwsConnection, connection_id).user_id)
+        connection = db.get(AwsConnection, connection_id, populate_existing=True)
+        if connection:  # gone if its owner deleted their account during the scan
+            prepare_alert(db, connection.user_id)
         return True
 
 
@@ -78,8 +82,13 @@ def main() -> None:
     logging.getLogger("botocore").setLevel(logging.WARNING)
     stop.listen()
     log.info("Waiting for scans")
+    next_tidy_up = datetime.now(UTC)
     while not stop.asked.is_set():
         try:
+            if datetime.now(UTC) >= next_tidy_up:
+                with new_session() as db:
+                    tidy_up(db)
+                next_tidy_up = datetime.now(UTC) + TIDY_UP_EVERY
             if not do_next_jobs():
                 stop.asked.wait(WAIT_SECONDS)
         except OperationalError:

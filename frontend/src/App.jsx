@@ -4,13 +4,16 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { getMe } from './api/client.js'
 import AccountLayout from './components/AccountLayout.jsx'
 import MemberLayout from './components/MemberLayout.jsx'
+import AccountDeleted from './pages/AccountDeleted.jsx'
 import CleanupRole from './pages/CleanupRole.jsx'
 import Connect from './pages/Connect.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import DeleteAccount from './pages/DeleteAccount.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import History from './pages/History.jsx'
 import Landing from './pages/Landing.jsx'
 import Login from './pages/Login.jsx'
+import Privacy from './pages/Privacy.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
 import Signup from './pages/Signup.jsx'
 import Unsubscribe from './pages/Unsubscribe.jsx'
@@ -57,8 +60,11 @@ export default function App() {
           <Route path="/connect" element={<Connect />} />
           <Route path="/cleanup-role/:id" element={<CleanupRole />} />
           <Route path="/history" element={<History />} />
+          <Route path="/delete-account" element={<DeleteAccount />} />
         </Route>
+        <Route path="/privacy" element={<Privacy />} />
         <Route element={<AccountLayout />}>
+          <Route path="/account-deleted" element={<AccountDeleted onShow={forgetUser} />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/login" element={<Login user={user} onLogin={setUser} />} />
           <Route path="/verify-email" element={<VerifyEmail />} />

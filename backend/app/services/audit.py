@@ -37,6 +37,8 @@ def describe(entry: AuditEntry) -> str:
             return f"Connected {account} with a read-only role"
         case "account.disconnected":
             return f"Disconnected {account}"
+        case "user.deleted":
+            return "Deleted the Cloud Cost Guard account"
         case "cleanup_role.on":
             return f"Switched cleanup on for {account}"
         case "cleanup_role.off":

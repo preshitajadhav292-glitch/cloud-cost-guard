@@ -30,6 +30,9 @@ export default function Landing({ user }) {
             </>
           )}
         </nav>
+        <p className="quiet">
+          <Link to="/privacy">Privacy</Link>
+        </p>
       </main>
     </div>
   )

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Alert, AlertFinding, AwsConnection, Finding, Scan, User
 from app.services import emails, india
+from app.services.email_limit import ALERTS, book_email
 from app.services.explain import explain
 from app.services.rupees import latest_rate, to_rupees
 
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 5
 WAIT_BETWEEN_TRIES = timedelta(minutes=5)
+WAIT_FOR_ROOM = timedelta(hours=1)
 
 
 def prepare_alert(db: Session, user_id: uuid.UUID) -> None:
@@ -58,7 +60,7 @@ def prepare_alert(db: Session, user_id: uuid.UUID) -> None:
 
 
 def send_next_alert(db: Session) -> bool:
-    """Send one waiting email. Returns False when there is none."""
+    """Send one waiting email. Returns False when there is none, or no room for more today."""
     alert = db.scalar(
         select(Alert)
         .where(Alert.status == "pending", Alert.next_try_at <= datetime.now(UTC))
@@ -96,6 +98,14 @@ def send_next_alert(db: Session) -> bool:
     if not user.alerts_enabled or not findings:
         db.delete(alert)  # switched off or dealt with in the meantime
         db.commit()
+        return True
+
+    if not book_email(db, ALERTS):
+        # Not a failed try. It goes out when there is room again.
+        alert.attempts -= 1
+        alert.next_try_at = datetime.now(UTC) + WAIT_FOR_ROOM
+        db.commit()
+        log.warning("Too many emails today. Alert %s waits.", alert.id)
         return True
 
     rate = latest_rate(db)

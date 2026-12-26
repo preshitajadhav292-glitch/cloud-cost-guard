@@ -153,6 +153,18 @@ def test_failed_email_is_tried_again_and_then_moves_to_tomorrow(
     assert send_next_alert(db) and len(outbox) == 1
 
 
+def test_alert_waits_when_the_day_is_full(db, riya, account, monkeypatch, outbox):
+    add_disk(db, account, "disk")
+    prepare_alert(db, riya.id)
+    monkeypatch.setattr("app.services.alerts.book_email", lambda *_: False)
+    for _ in range(MAX_ATTEMPTS + 2):  # waiting never counts as a failed try
+        assert send_next_alert(db)
+        assert not send_next_alert(db)
+        db.execute(update(Alert).values(next_try_at=datetime.now(UTC)))
+        db.commit()
+    assert db.scalar(select(Alert.status)) == "pending" and outbox == []
+
+
 def test_nothing_is_sent_if_it_was_dealt_with_or_switched_off(db, riya, account, outbox):
     disk = add_disk(db, account, "disk")
     prepare_alert(db, riya.id)

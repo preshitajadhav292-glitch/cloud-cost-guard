@@ -39,7 +39,14 @@ def test_account_and_data_are_deleted(riya, client, outbox, owner):  # noqa: F81
     after = everything(owner)
     assert "riya" not in after.lower()
     kept = {line.split(":")[0] for line in after.splitlines()}
-    assert kept <= {"audit_log", "alembic_version", "fx_rates", "price_cache", "attempts"}
+    assert kept <= {
+        "audit_log",
+        "alembic_version",
+        "fx_rates",
+        "price_cache",
+        "email_hours",
+        "attempts",
+    }
     assert riya.get(f"{API}/me").status_code == 401
     assert "deleted" in outbox[-1][1] and outbox[-1][0] == "riya@example.com"
     with new_session() as db:

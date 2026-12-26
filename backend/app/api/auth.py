@@ -12,6 +12,7 @@ from app.database import Db
 from app.models import EmailToken, User, UserSession
 from app.services import emails, forget, tokens
 from app.services.attempts import check_attempts, clear_attempts
+from app.services.email_limit import ACCOUNTS, book_email
 from app.services.passwords import hash_password, password_matches
 
 router = APIRouter()
@@ -100,6 +101,13 @@ def _limit_emails(db: Db, request: Request, purpose: str, email: str) -> None:
     """
     check_attempts(db, f"{purpose}:{request.state.visitor}:{email.lower()}", limit=5)
     check_attempts(db, f"{purpose}-email:{email.lower()}", limit=20)
+    # One visitor must not be able to use up the emails of a whole day.
+    check_attempts(db, f"emails:{request.state.visitor}", limit=20)
+    # Asked for every address, also unknown ones, so that the answer gives nothing away.
+    if not book_email(db, ACCOUNTS):
+        raise HTTPException(
+            429, "We have sent as many emails as we can today. Please try again tomorrow."
+        )
 
 
 @router.post("/auth/signup", status_code=202)
@@ -218,5 +226,6 @@ def delete_me(
     if not forget.delete_user(db, user):
         raise HTTPException(409, "A cleanup is going on. Please try again in a minute.")
     response.delete_cookie(COOKIE, **_cookie_options())
-    background.add_task(emails.send_account_deleted, email)
+    if book_email(db, ACCOUNTS):
+        background.add_task(emails.send_account_deleted, email)
     return Message(message="Your account and its data are deleted.")

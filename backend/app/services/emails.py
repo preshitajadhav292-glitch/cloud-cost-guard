@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 
 from app.config import settings
+from app.services import gmail
 from app.services.rupees import format_rupees
 
 log = logging.getLogger(__name__)
@@ -33,13 +34,17 @@ def deliver(to: str, subject: str, body: str, **headers: str) -> None:
     for name, value in headers.items():
         message[name.replace("_", "-")] = value
     message.set_content(body)
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
-        if settings.smtp_tls:
-            # Without this check, Python would accept a fake mail server too.
-            smtp.starttls(context=ssl.create_default_context())
-        if settings.smtp_user:
-            smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value())
-        smtp.send_message(message)
+    if settings.gmail_client_id:
+        gmail.send(message)
+    else:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
+            if settings.smtp_tls:
+                # Without this check, Python would accept a fake mail server too.
+                smtp.starttls(context=ssl.create_default_context())
+            if settings.smtp_user:
+                smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value())
+            smtp.send_message(message)
+    log.info("Email sent")  # never to whom
 
 
 def send_email(to: str, subject: str, body: str) -> None:

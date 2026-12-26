@@ -23,6 +23,7 @@ RIGHTS = {
     "sessions": EVERYTHING,
     "email_tokens": EVERYTHING,
     "attempts": EVERYTHING,
+    "email_hours": EVERYTHING,
     "aws_connections": EVERYTHING,
     "fx_rates": EVERYTHING,
     "price_cache": EVERYTHING,

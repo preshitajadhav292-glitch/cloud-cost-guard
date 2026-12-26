@@ -61,6 +61,15 @@ class Attempt(Base):
     at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
 
 
+class EmailHour(Base):
+    """How many emails we sent in one hour. It does not say to whom."""
+
+    __tablename__ = "email_hours"
+
+    hour: Mapped[datetime] = mapped_column(Timestamp, primary_key=True)
+    sent: Mapped[int]
+
+
 class AwsConnection(Base):
     __tablename__ = "aws_connections"
 

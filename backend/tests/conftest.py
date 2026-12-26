@@ -77,7 +77,7 @@ def owner(database):
 @pytest.fixture(autouse=True)
 def empty_tables(owner):
     with owner.begin() as connection:
-        connection.exec_driver_sql("TRUNCATE users, attempts CASCADE")
+        connection.exec_driver_sql("TRUNCATE users, attempts, email_hours CASCADE")
 
 
 @pytest.fixture

@@ -1,9 +1,12 @@
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """Read from environment variables, so no secret is ever written in the code."""
+
+    # A wrong setting must not write the other ones, with their secrets, into the log.
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
 
     db_host: str = "localhost"
     db_port: int = 5432
@@ -22,7 +25,13 @@ class Settings(BaseSettings):
     # The pretend AWS is in use, so every page and email must say that the numbers are not real.
     sample_data: bool = False
 
-    smtp_host: str
+    # Our free host blocks normal email ports, so the live site sends through Gmail's web address.
+    # Make the values with backend/dev/gmail_login.py. Without them, the mail server below is used.
+    gmail_client_id: str = ""
+    gmail_client_secret: SecretStr = SecretStr("")
+    gmail_refresh_token: SecretStr = SecretStr("")
+
+    smtp_host: str = ""
     smtp_port: int = 587
     smtp_tls: bool = True
     smtp_user: str = ""

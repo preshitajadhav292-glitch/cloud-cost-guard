@@ -11,15 +11,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import CurrentUser
-from app.aws.access import scan_role_template
+from app.aws.access import cleanup_role_template, scan_role_template
+from app.config import settings
 from app.database import Db
 from app.models import AwsConnection, Finding, Scan
 from app.scanner.queue import ACTIVE, queue_scan
+from app.services import audit
 
 router = APIRouter()
 
 # Our own identity may only borrow roles whose name starts this way, so other roles cannot work.
-ROLE_ARN = re.compile(r"arn:aws:iam::(\d{12}):role/CloudCostGuard[\w+=,.@-]*", re.ASCII)
+SCAN_ROLE_ARN = re.compile(r"arn:aws:iam::(\d{12}):role/CloudCostGuardScan", re.ASCII)
+CLEANUP_ROLE_ARN = re.compile(r"arn:aws:iam::(\d{12}):role/CloudCostGuardCleanup", re.ASCII)
 
 
 class RoleIn(BaseModel):
@@ -40,9 +43,13 @@ class ConnectionOut(BaseModel):
     status: str
     last_error: str | None
     last_scan: ScanOut | None
+    cleanup_available: bool
+    cleanup_external_id: str
+    cleanup_status: str
+    cleanup_error: str | None
 
 
-def _describe(db: Session, connection: AwsConnection) -> ConnectionOut:
+def describe(db: Session, connection: AwsConnection) -> ConnectionOut:
     scan = db.scalar(
         select(Scan)
         .where(Scan.connection_id == connection.id)
@@ -62,6 +69,10 @@ def _describe(db: Session, connection: AwsConnection) -> ConnectionOut:
             finished_at=scan.finished_at,
             has_errors=bool(scan.region_errors),
         ),
+        cleanup_available=bool(settings.cleanup_principal_arn),
+        cleanup_external_id=connection.cleanup_external_id,
+        cleanup_status=connection.cleanup_status,
+        cleanup_error=connection.cleanup_error,
     )
 
 
@@ -92,18 +103,18 @@ def start_connection(user: CurrentUser, db: Db) -> ConnectionOut:
         connection = AwsConnection(user_id=user.id, external_id=f"ccg-{secrets.token_hex(16)}")
         db.add(connection)
         db.commit()
-    return _describe(db, connection)
+    return describe(db, connection)
 
 
 @router.get("/connections")
 def list_connections(user: CurrentUser, db: Db) -> list[ConnectionOut]:
     connections = db.scalars(_my_connections(user).order_by(AwsConnection.created_at)).all()
-    return [_describe(db, connection) for connection in connections]
+    return [describe(db, connection) for connection in connections]
 
 
 @router.get("/connections/{connection_id}")
 def get_connection(connection: MyConnection, db: Db) -> ConnectionOut:
-    return _describe(db, connection)
+    return describe(db, connection)
 
 
 @router.get("/connections/{connection_id}/template")
@@ -115,10 +126,21 @@ def download_template(connection: MyConnection) -> Response:
     )
 
 
+@router.get("/connections/{connection_id}/cleanup-template")
+def download_cleanup_template(connection: MyConnection) -> Response:
+    if not settings.cleanup_principal_arn:
+        raise HTTPException(409, "Cleanup is not available here yet.")
+    return Response(
+        cleanup_role_template(connection),
+        media_type="application/yaml",
+        headers={"Content-Disposition": 'attachment; filename="cleanup-role.yaml"'},
+    )
+
+
 @router.post("/connections/{connection_id}/verify", status_code=202)
 def verify_connection(body: RoleIn, connection: MyConnection, db: Db) -> ConnectionOut:
     """Save the role. The worker then tests it and scans, because the API holds no AWS keys."""
-    match = ROLE_ARN.fullmatch(body.role_arn)
+    match = SCAN_ROLE_ARN.fullmatch(body.role_arn)
     if not match:
         raise HTTPException(
             400, "That does not look right. It should end with :role/CloudCostGuardScan"
@@ -142,7 +164,7 @@ def verify_connection(body: RoleIn, connection: MyConnection, db: Db) -> Connect
         raise HTTPException(409, "You have already connected this AWS account.") from None
     queue_scan(db, connection, "first")
     db.commit()
-    return _describe(db, connection)
+    return describe(db, connection)
 
 
 @router.post("/connections/{connection_id}/scans", status_code=202)
@@ -151,10 +173,19 @@ def scan_now(connection: MyConnection, db: Db) -> ConnectionOut:
         raise HTTPException(409, "Connect this AWS account first.")
     queue_scan(db, connection, "manual")
     db.commit()
-    return _describe(db, connection)
+    return describe(db, connection)
 
 
 @router.delete("/connections/{connection_id}", status_code=204)
-def disconnect(connection: MyConnection, db: Db) -> None:
+def disconnect(connection: MyConnection, user: CurrentUser, db: Db) -> None:
+    if connection.status == "active":
+        audit.record(
+            db,
+            user.id,
+            "user",
+            "account.disconnected",
+            connection.id,
+            account=connection.aws_account_id,
+        )
     connection.status = "disconnected"
     db.commit()

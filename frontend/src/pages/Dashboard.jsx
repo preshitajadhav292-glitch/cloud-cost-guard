@@ -7,18 +7,16 @@ import {
   getDashboard,
   reopenFinding,
   scanNow,
+  switchCleanupOff,
 } from '../api/client.js'
 import useLive from '../api/useLive.js'
 import AlertSwitch from '../components/AlertSwitch.jsx'
-
-const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
-const price = (finding) =>
-  (finding.is_upper_bound ? 'up to ' : '') + rupees(finding.rupees_per_month)
-const when = (time) =>
-  new Date(time).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+import Finding, { isCleaning } from '../components/Finding.jsx'
+import { price, rupees, when } from '../format.js'
 
 const isScanning = (connection) => ['queued', 'running'].includes(connection.last_scan?.status)
-const anyScanning = (dashboard) => dashboard.connections.some(isScanning)
+const isBusy = ({ connections, open }) =>
+  connections.some(isScanning) || open.some(isCleaning)
 
 function scanNote({ status, last_error: error, last_scan: scan }) {
   if (scan && isScanning({ last_scan: scan })) return 'Scanning now…'
@@ -30,7 +28,7 @@ function scanNote({ status, last_error: error, last_scan: scan }) {
 }
 
 export default function Dashboard() {
-  const { data, error, setError, refresh, busy } = useLive(getDashboard, anyScanning)
+  const { data, error, setError, refresh, busy } = useLive(getDashboard, isBusy)
   const [sending, setSending] = useState(false)
 
   if (!data) {
@@ -82,10 +80,13 @@ export default function Dashboard() {
   return (
     <main>
       <section className="totals">
-        <h1>You are wasting up to</h1>
-        <p>
-          <strong>{scanned || hasList ? rupees(data.rupees_per_month) : '…'}</strong> a month
-        </p>
+        <div>
+          <h1>You are wasting up to</h1>
+          <p aria-live="polite">
+            <strong>{scanned || hasList ? rupees(data.rupees_per_month) : '…'}</strong> a month
+          </p>
+        </div>
+        <Savings savings={data.savings} />
       </section>
 
       {connections.map((connection) => (
@@ -107,6 +108,16 @@ export default function Dashboard() {
             </button>
           ) : (
             <Link to="/connect">Fix the connection</Link>
+          )}
+          {connection.cleanup_status === 'active' && (
+            <button
+              type="button"
+              className="link"
+              disabled={sending}
+              onClick={() => run(() => switchCleanupOff(connection.id))}
+            >
+              Switch cleanup off
+            </button>
           )}
           <button
             type="button"
@@ -137,34 +148,15 @@ export default function Dashboard() {
 
         <ul className="findings">
           {data.open.map((finding) => (
-            <li key={finding.id}>
-              <div className="about">
-                <h3>{finding.title}</h3>
-                <p>{finding.why}</p>
-                <p className="quiet">
-                  {finding.resource_name && `${finding.resource_name} · `}
-                  {finding.kind} · {finding.region} · {finding.resource_id}
-                </p>
-              </div>
-              <div className="cost">
-                {price(finding)}
-                <div className="bar" aria-hidden="true">
-                  <div
-                    style={{
-                      width: `${(finding.rupees_per_month / (data.open[0].rupees_per_month || 1)) * 100}%`,
-                    }}
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                className="button plain"
-                disabled={sending}
-                onClick={() => run(() => dismissFinding(finding.id))}
-              >
-                I need this
-              </button>
-            </li>
+            <Finding
+              key={finding.id}
+              finding={finding}
+              connection={connections.find(({ id }) => id === finding.connection_id)}
+              biggest={data.open[0].rupees_per_month}
+              sending={sending}
+              onKeep={() => run(() => dismissFinding(finding.id))}
+              onChange={refresh}
+            />
           ))}
         </ul>
 
@@ -199,6 +191,29 @@ export default function Dashboard() {
         </p>
       </div>
     </main>
+  )
+}
+
+function Savings({ savings }) {
+  if (!savings) {
+    return (
+      <div className="savings">
+        <p>Saving from cleanups</p>
+        <p className="amount">₹0 a month</p>
+        <p className="quiet">Starts when you approve a cleanup</p>
+      </div>
+    )
+  }
+  const { cleanups, rupees_so_far: soFar } = savings
+  return (
+    <div className="savings" aria-live="polite">
+      <p>Saving from cleanups</p>
+      <p className="amount">{price(savings)} a month</p>
+      <p className="quiet">
+        {cleanups === 1 ? '1 cleanup' : `${cleanups} cleanups`}, {rupees(soFar)} saved so far at list
+        price
+      </p>
+    </div>
   )
 }
 

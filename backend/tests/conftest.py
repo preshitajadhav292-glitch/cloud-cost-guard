@@ -15,6 +15,7 @@ os.environ.update(
     EMAIL_FROM="test@example.com",
     COOKIE_SECURE="true",
     SCANNER_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/scanner",
+    CLEANUP_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/cleaner",
 )
 
 from datetime import UTC, datetime

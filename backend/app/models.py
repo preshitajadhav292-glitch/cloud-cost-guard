@@ -73,6 +73,10 @@ class AwsConnection(Base):
         server_default=FetchedValue(),
     )
     last_error: Mapped[str | None] = mapped_column(Text)
+    cleanup_external_id: Mapped[str] = mapped_column(Text, server_default=FetchedValue())
+    cleanup_role_arn: Mapped[str | None] = mapped_column(Text)
+    cleanup_status: Mapped[str] = mapped_column(Text, server_default=FetchedValue())
+    cleanup_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
 
 
@@ -164,3 +168,70 @@ class AlertFinding(Base):
 
     alert_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("alerts.id"), primary_key=True)
     finding_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("findings.id"), primary_key=True)
+
+
+class Cleanup(Base):
+    """One request to clean up one finding. Approved rows are also the cleanup worker's to-do list."""
+
+    __tablename__ = "cleanups"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    finding_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("findings.id"))
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(
+        _enum(
+            "cleanup_action",
+            "stop_instance",
+            "delete_volume",
+            "release_address",
+            "delete_snapshot",
+        )
+    )
+    status: Mapped[str] = mapped_column(
+        _enum(
+            "cleanup_status",
+            "awaiting_approval",
+            "approved",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "expired",
+        ),
+        server_default=FetchedValue(),
+    )
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+    expires_at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+    approved_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    started_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    finished_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    aws_request_id: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    saved_usd_month: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    saving_ended_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
+class AuditEntry(Base):
+    """The database refuses to change or delete these."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(Timestamp, server_default=FetchedValue())
+    user_id: Mapped[uuid.UUID | None]
+    actor: Mapped[str] = mapped_column(Text)
+    event: Mapped[str] = mapped_column(Text)
+    subject_id: Mapped[uuid.UUID | None]
+    details: Mapped[dict] = mapped_column(JSONB)
+
+
+class UserSavings(Base):
+    """A view: the database works these numbers out each time they are read."""
+
+    __tablename__ = "user_savings"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    cleanups: Mapped[int]
+    now_usd_month: Mapped[Decimal]
+    so_far_usd: Mapped[Decimal]
+    is_upper_bound: Mapped[bool]

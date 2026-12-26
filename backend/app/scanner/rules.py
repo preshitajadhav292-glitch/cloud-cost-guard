@@ -60,7 +60,7 @@ def _need(price: Price, item: str) -> Decimal:
     return usd
 
 
-def _daily_cpu(cloudwatch, instance_id: str, now: datetime) -> list[dict]:
+def daily_cpu(cloudwatch, instance_id: str, now: datetime) -> list[dict]:
     """CPU for each of the last 14 full days, oldest first. Days when it was off are missing."""
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     points = cloudwatch.get_metric_statistics(
@@ -73,6 +73,12 @@ def _daily_cpu(cloudwatch, instance_id: str, now: datetime) -> list[dict]:
         Statistics=["Average", "Maximum"],
     )["Datapoints"]
     return sorted(points, key=lambda point: point["Timestamp"])
+
+
+def is_idle(days: list[dict], now: datetime) -> bool:
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week = [day for day in days if day["Timestamp"] >= midnight - timedelta(days=IDLE_DAYS)]
+    return len(week) == IDLE_DAYS and all(day["Average"] < IDLE_CPU for day in week)
 
 
 def _one_size_smaller(instance_type: str, operation: str, price: Price):
@@ -93,16 +99,12 @@ def servers(ec2, cloudwatch, price: Price, now: datetime) -> Iterator[Waste]:
         for server in (s for r in page["Reservations"] for s in r["Instances"]):
             if server.get("InstanceLifecycle") == "spot":
                 continue  # spot prices change all the time, so we cannot say what it costs
-            days = _daily_cpu(cloudwatch, server["InstanceId"], now)
-            week_start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
-                days=IDLE_DAYS
-            )
-            week = [day for day in days if day["Timestamp"] >= week_start]
-            is_idle = len(week) == IDLE_DAYS and all(d["Average"] < IDLE_CPU for d in week)
+            days = daily_cpu(cloudwatch, server["InstanceId"], now)
+            idle = is_idle(days, now)
             is_quiet = len(days) == OVERSIZED_DAYS and all(
                 d["Maximum"] < OVERSIZED_CPU for d in days
             )
-            if not (is_idle or is_quiet):
+            if not (idle or is_quiet):
                 continue
 
             instance_type = server["InstanceType"]
@@ -110,13 +112,13 @@ def servers(ec2, cloudwatch, price: Price, now: datetime) -> Iterator[Waste]:
             operation = server.get("UsageOperation") or "RunInstances"
             hourly = _need(price, f"ec2:{instance_type}:{operation}")
             common = {"resource_id": server["InstanceId"], "name": _name(server)}
-            if is_idle:
+            if idle:
                 yield Waste(
                     rule="idle_ec2",
                     monthly_usd=hourly * HOURS_PER_MONTH,
                     evidence={
                         "instance_type": instance_type,
-                        "highest_daily_cpu": round(max(d["Average"] for d in week), 1),
+                        "highest_daily_cpu": round(max(d["Average"] for d in days[-IDLE_DAYS:]), 1),
                     },
                     **common,
                 )

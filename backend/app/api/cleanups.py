@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.auth import CurrentUser
+from app.api.auth import CurrentUser, confirm_password
 from app.api.connections import CLEANUP_ROLE_ARN, ConnectionOut, MyConnection, RoleIn, describe
 from app.cleanup.run import APPROVAL_LIFETIME, cleanup_details
 from app.cleanup.words import CLEANUPS
@@ -15,8 +15,6 @@ from app.config import settings
 from app.database import Db
 from app.models import AuditEntry, AwsConnection, Cleanup, Finding, User
 from app.services import audit
-from app.services.attempts import check_attempts, clear_attempts
-from app.services.passwords import password_matches
 from app.services.rupees import latest_rate, to_rupees
 
 router = APIRouter()
@@ -132,24 +130,13 @@ def prepare_cleanup(finding_id: uuid.UUID, user: CurrentUser, db: Db) -> Cleanup
     return _describe(db, cleanup)
 
 
-def _confirm_password(db: Session, user: User, password: str) -> None:
-    """Someone at a computer that was left logged in must not be able to delete things for good."""
-    if not password:
-        raise HTTPException(403, "Type your password to approve this.")
-    key = f"approve:{user.id}"
-    check_attempts(db, key, limit=5)
-    if not password_matches(password, user.password_hash):
-        raise HTTPException(403, "Wrong password. Nothing was changed.")
-    clear_attempts(db, key)
-
-
 @router.post("/cleanups/{cleanup_id}/approve", status_code=202)
 def approve(
     cleanup: MyCleanup, user: CurrentUser, db: Db, body: ApproveIn | None = None
 ) -> CleanupOut:
     finding = db.get(Finding, cleanup.finding_id)
     if not CLEANUPS[finding.rule].can_undo:
-        _confirm_password(db, user, body.password if body else "")
+        confirm_password(db, user, body.password if body else "")
         db.refresh(cleanup, with_for_update=True)  # counting the attempt let go of the lock
         db.refresh(finding)
     if cleanup.status != "awaiting_approval":

@@ -86,6 +86,17 @@ def send_reset_password(to: str, token: str) -> None:
     )
 
 
+def send_account_deleted(to: str) -> None:
+    send_email(
+        to,
+        "Your Cloud Cost Guard account is deleted",
+        "Your account and its data are deleted, and we no longer look at your AWS account.\n\n"
+        "One thing is left for you. In AWS, open CloudFormation and delete the stacks that you "
+        "made for Cloud Cost Guard. That removes our roles from your account.\n\n"
+        "If you did not do this, someone knows your password. Change it wherever you use it.\n",
+    )
+
+
 def send_waste_alert(to: str, name: str, items: list[WasteItem], unsubscribe_token: str) -> None:
     total = format_rupees(sum(item.rupees for item in items))
     things = "1 new thing" if len(items) == 1 else f"{len(items)} new things"

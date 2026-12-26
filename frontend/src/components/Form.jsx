@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 /** Collects the fields, blocks double clicks, and shows the error if sending fails. */
-export default function Form({ button, onSend, children }) {
+export default function Form({ button, danger, onSend, children }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
 
@@ -27,7 +27,7 @@ export default function Form({ button, onSend, children }) {
           {error}
         </p>
       )}
-      <button type="submit" className="button" disabled={sending}>
+      <button type="submit" className={danger ? 'button danger' : 'button'} disabled={sending}>
         {sending ? 'Please wait…' : button}
       </button>
     </form>

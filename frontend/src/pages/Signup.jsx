@@ -42,6 +42,9 @@ export default function Signup() {
       <p>
         Already have an account? <Link to="/login">Log in</Link>
       </p>
+      <p>
+        <Link to="/privacy">What we keep about you</Link>
+      </p>
     </>
   )
 }

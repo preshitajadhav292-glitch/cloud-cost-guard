@@ -42,6 +42,8 @@ export const resetPassword = (token, password) =>
 export const unsubscribe = (token) => request('POST', '/alerts/unsubscribe', { token })
 export const saveSettings = (settings) => request('PATCH', '/me', settings)
 
+export const deleteAccount = (details) => request('POST', '/me/delete', details)
+
 export const getDashboard = () => request('GET', '/dashboard')
 export const startConnection = () => request('POST', '/connections')
 export const getConnection = (id) => request('GET', `/connections/${id}`)

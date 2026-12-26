@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
 import { getMe } from './api/client.js'
@@ -19,13 +19,26 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 export default function App() {
   const [user, setUser] = useState(null)
   const [checking, setChecking] = useState(true)
+  const [problem, setProblem] = useState('') // public pages still work when the server is down
+
+  const checkLogin = useCallback(
+    () =>
+      getMe()
+        .then((found) => {
+          setUser(found)
+          setProblem('')
+        })
+        .catch((failure) => setProblem(failure.message))
+        .finally(() => setChecking(false)),
+    [],
+  )
 
   useEffect(() => {
-    getMe()
-      .then(setUser)
-      .catch(() => {}) // server down: show the site as logged out; forms explain the problem
-      .finally(() => setChecking(false))
-  }, [])
+    checkLogin()
+    const loggedOut = () => setUser(null)
+    window.addEventListener('logged-out', loggedOut)
+    return () => window.removeEventListener('logged-out', loggedOut)
+  }, [checkLogin])
 
   if (checking) return <p className="loading">Loading…</p>
 
@@ -35,7 +48,11 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing user={user} />} />
-        <Route element={<MemberLayout user={user} setUser={setUser} />}>
+        <Route
+          element={
+            <MemberLayout user={user} setUser={setUser} problem={problem} onRetry={checkLogin} />
+          }
+        >
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/connect" element={<Connect />} />
           <Route path="/cleanup-role/:id" element={<CleanupRole />} />

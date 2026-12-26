@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { getHistory } from '../api/client.js'
+import Problem from '../components/Problem.jsx'
 import { rupees, when } from '../format.js'
 
 const PAGE = 50
@@ -34,11 +35,7 @@ export default function History() {
           Entries are added automatically. Nobody can edit or delete them here, including us.
         </p>
       </div>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <Problem message={error} onRetry={() => load(entries?.at(-1)?.id)} />}
       {entries?.length === 0 && <p>Nothing has happened yet.</p>}
       <ul className="history">
         {entries?.map((entry) => (

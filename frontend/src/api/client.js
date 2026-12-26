@@ -23,6 +23,8 @@ async function request(method, path, body) {
 
   const data = await response.json().catch(() => ({}))
   if (response.ok) return data
+  // The login ended while the page was open. App.jsx listens for this and shows the login page.
+  if (response.status === 401 && path !== '/auth/login') window.dispatchEvent(new Event('logged-out'))
   if (typeof data.detail === 'string') throw new ApiError(data.detail, response.status)
   if (response.status === 422) throw new ApiError('Please check the details and try again.', 422)
   throw new ApiError('Something went wrong on our side. Please try again.', response.status)

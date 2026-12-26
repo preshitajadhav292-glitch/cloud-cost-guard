@@ -92,6 +92,11 @@ def send_waste_alert(to: str, name: str, items: list[WasteItem], unsubscribe_tok
     lines = [
         f"Hello {name},",
         "",
+        *(
+            ["SAMPLE DATA: this comes from a pretend AWS account.", ""]
+            if settings.sample_data
+            else []
+        ),
         f"We found {things} in AWS that you pay for but may not need.",
         f"Cost: up to {total} a month at AWS list price.",
         "",
@@ -116,7 +121,8 @@ def send_waste_alert(to: str, name: str, items: list[WasteItem], unsubscribe_tok
     ]
     deliver(
         to,
-        f"New AWS waste: up to {total} a month",
+        ("[Sample data] " if settings.sample_data else "")
+        + f"New AWS waste: up to {total} a month",
         "\n".join(lines),
         List_Unsubscribe=f"<{unsubscribe}>",
     )

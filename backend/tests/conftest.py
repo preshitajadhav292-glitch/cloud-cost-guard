@@ -16,6 +16,7 @@ os.environ.update(
     COOKIE_SECURE="true",
     NETLIFY_PROXY_SECRET="",
     API_DOCS="false",
+    SAMPLE_DATA="false",
     SCANNER_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/scanner",
     CLEANUP_PRINCIPAL_ARN="arn:aws:iam::123456789012:user/cleaner",
 )

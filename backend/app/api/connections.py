@@ -15,7 +15,7 @@ from app.aws.access import cleanup_role_template, scan_role_template
 from app.config import settings
 from app.database import Db
 from app.models import AwsConnection, Finding, Scan
-from app.scanner.queue import ACTIVE, queue_scan
+from app.scanner.queue import ACTIVE, do_not_wait, queue_scan
 from app.services import audit
 
 router = APIRouter()
@@ -171,6 +171,7 @@ def verify_connection(body: RoleIn, connection: MyConnection, db: Db) -> Connect
 def scan_now(connection: MyConnection, db: Db) -> ConnectionOut:
     if connection.status != "active":
         raise HTTPException(409, "Connect this AWS account first.")
+    do_not_wait(db, connection)
     queue_scan(db, connection, "manual")
     db.commit()
     return describe(db, connection)

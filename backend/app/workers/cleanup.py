@@ -4,7 +4,6 @@ Start with: python -m app.workers.cleanup
 """
 
 import logging
-import time
 
 from app.cleanup.run import (
     check_next_role,
@@ -13,6 +12,7 @@ from app.cleanup.run import (
     take_next_cleanup,
 )
 from app.database import new_session
+from app.workers import stop
 
 log = logging.getLogger("cleanup-worker")
 
@@ -34,14 +34,16 @@ def work_once() -> bool:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("botocore").setLevel(logging.WARNING)
+    stop.listen()
     log.info("Waiting for approved cleanups")
-    while True:
+    while not stop.asked.is_set():  # a cleanup that has started is always finished first
         try:
             if not work_once():
-                time.sleep(WAIT_SECONDS)
+                stop.asked.wait(WAIT_SECONDS)
         except Exception:
             log.exception("Something went wrong, trying again")
-            time.sleep(WAIT_SECONDS)
+            stop.asked.wait(WAIT_SECONDS)
+    log.info("Stopped")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@
 services:
   api:
     environment:
+      SAMPLE_DATA: "false"
       # Goes into the role file that users download. It is a name, not a secret.
       SCANNER_PRINCIPAL_ARN: ${SCANNER_PRINCIPAL_ARN:?Fill in .env.aws first}
       CLEANUP_PRINCIPAL_ARN: ""            # cleanup stays off for real accounts for now
@@ -16,6 +17,7 @@ services:
 
   scan-worker:                             # the only service with real AWS keys
     environment:
+      SAMPLE_DATA: "false"
       SCANNER_PRINCIPAL_ARN: ${SCANNER_PRINCIPAL_ARN}
       AWS_ENDPOINT_URL: !reset null        # without this address, it talks to the real AWS
       AWS_ACCESS_KEY_ID: ${SCANNER_ACCESS_KEY_ID:?Fill in .env.aws first}

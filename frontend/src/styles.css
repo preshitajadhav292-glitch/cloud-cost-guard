@@ -211,6 +211,22 @@ form {
   padding-inline: max(1.5rem, (100% - 1110px) / 2);
 }
 
+.sample {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 1.5rem;
+  background: var(--teal);
+  color: #fff;
+  text-align: center;
+}
+
+.problem {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+}
+
 .member-bar {
   display: flex;
   align-items: center;

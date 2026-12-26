@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from moto.sts.models import STSBackend
 from sqlalchemy import select, text, update
 
@@ -11,6 +11,7 @@ from app.config import settings
 from app.database import engine, new_session
 from app.models import AwsConnection, Finding, Scan, User
 from app.scanner import prices, queue, rules, run
+from app.workers import stop
 from app.workers.scan import work_once
 from dev import fake_aws
 
@@ -418,3 +419,50 @@ def test_crashed_scan_is_tried_three_times(connection_id):
             queue.retry_stuck_scans(db)
         assert queue.take_next_scan(db) is None
         assert db.scalar(select(Scan.status)) == "failed"
+
+
+def break_aws(monkeypatch):
+    def no_answer(_):
+        raise EndpointConnectionError(endpoint_url="https://sts.example")
+
+    monkeypatch.setattr(run, "open_scan_session", no_answer)
+
+
+def test_failed_daily_scan_is_tried_again_later(connection_id, monkeypatch):
+    break_aws(monkeypatch)
+    with new_session() as db:
+        queue.queue_daily_scans(db)
+        for minutes in (10, 20):
+            assert work_once()
+            scan = db.scalar(select(Scan).execution_options(populate_existing=True))
+            assert scan.status == "queued"
+            wait = scan.queued_at - datetime.now(UTC)
+            assert timedelta(minutes=minutes - 1) < wait <= timedelta(minutes=minutes)
+            assert not work_once()  # not before its time
+            queue.do_not_wait(db, db.get(AwsConnection, connection_id))
+            db.commit()
+        assert work_once()
+        assert db.scalar(select(Scan.status)) == "failed"  # after three tries
+
+
+def test_manual_scan_fails_straight_away(connection_id, monkeypatch):
+    break_aws(monkeypatch)
+    with new_session() as db:
+        queue.queue_scan(db, db.get(AwsConnection, connection_id), "manual")
+        db.commit()
+        work_once()
+        assert db.scalar(select(Scan.status)) == "failed"  # someone is watching and can press again
+
+
+def test_stopping_puts_the_scan_back(aws, log_in):
+    riya = log_in()
+    connection = connect(riya)
+    stop.asked.set()
+    try:
+        assert not work_once()
+    finally:
+        stop.asked.clear()
+    assert riya.get(connection).json()["last_scan"]["status"] == "queued"
+    assert work_once()  # the next worker does all of it
+    assert riya.get(connection).json()["last_scan"]["status"] == "succeeded"
+    assert len(riya.get(f"{API}/dashboard").json()["open"]) == 5

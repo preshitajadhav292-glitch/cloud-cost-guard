@@ -60,6 +60,7 @@ class UserOut(BaseModel):
     full_name: str
     role: str
     alerts_enabled: bool
+    sample_data: bool = settings.sample_data
 
 
 def get_current_user(db: Db, session: Annotated[str | None, Cookie()] = None) -> User:

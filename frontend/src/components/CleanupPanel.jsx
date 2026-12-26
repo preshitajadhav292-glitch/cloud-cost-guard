@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { approveCleanup, cancelCleanup, prepareCleanup } from '../api/client.js'
 import { price } from '../format.js'
+import Field from './Field.jsx'
 
 /** What opens under a finding: advice, a way to switch cleanup on, or the approval. */
 export default function CleanupPanel({ finding, connection, onApproved, onClose }) {
@@ -69,11 +70,13 @@ function Approval({ finding, onApproved, onClose }) {
     }
   }, [finding.id])
 
-  async function approve() {
+  async function approve(event) {
+    event.preventDefault()
+    const details = Object.fromEntries(new FormData(event.currentTarget))
     setSending(true)
     setError('')
     try {
-      await approveCleanup(request.id)
+      await approveCleanup(request.id, details)
       await onApproved()
     } catch (failure) {
       setError(failure.message)
@@ -110,19 +113,30 @@ function Approval({ finding, onApproved, onClose }) {
               <dd className={request.can_undo ? '' : 'error'}>{request.undo}</dd>
             </div>
           </dl>
-          <div className="actions">
-            <button
-              type="button"
-              className={request.can_undo ? 'button safe' : 'button danger'}
-              disabled={sending}
-              onClick={approve}
-            >
-              {sending ? 'Please wait…' : request.approve}
-            </button>
-            <button type="button" className="button plain" disabled={sending} onClick={cancel}>
-              Cancel
-            </button>
-          </div>
+          <form onSubmit={approve}>
+            {!request.can_undo && (
+              <Field
+                label="Your Cloud Cost Guard password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                maxLength={128}
+                hint="We ask because this cannot be undone. Never type your AWS password here."
+              />
+            )}
+            <div className="actions">
+              <button
+                type="submit"
+                className={request.can_undo ? 'button safe' : 'button danger'}
+                disabled={sending}
+              >
+                {sending ? 'Please wait…' : request.approve}
+              </button>
+              <button type="button" className="button plain" disabled={sending} onClick={cancel}>
+                Cancel
+              </button>
+            </div>
+          </form>
           <p className="quiet">
             We check that it is still unused just before acting, and stop if it is not. This request
             expires in 15 minutes.

@@ -23,9 +23,11 @@ class CleanupStopped(Exception):
 
 
 def _refuse_if_protected(resource: dict) -> None:
-    tags = {tag["Key"]: tag["Value"] for tag in resource.get("Tags", [])}
-    if tags.get(PROTECT_TAG) == "true":
-        raise CleanupStopped(f"It is protected by the tag {PROTECT_TAG}.")
+    for tag in resource.get("Tags", []):
+        # People type True or TRUE too. When in doubt, protect it.
+        is_ours = tag["Key"].strip().lower() == PROTECT_TAG.lower()
+        if is_ours and tag["Value"].strip().lower() == "true":
+            raise CleanupStopped(f"It is protected by the tag {PROTECT_TAG}.")
 
 
 def _check_server(ec2, cloudwatch, server_id: str, now: datetime) -> None:

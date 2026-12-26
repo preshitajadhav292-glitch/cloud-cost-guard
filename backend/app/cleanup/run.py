@@ -96,6 +96,8 @@ def _clean_up(db: Session, cleanup: Cleanup, finding: Finding, connection: AwsCo
         raise CleanupStopped("Cleanup is switched off for this account.")
     if cleanup.approved_at < datetime.now(UTC) - APPROVAL_LIFETIME:
         raise CleanupStopped("Your approval was more than 15 minutes old. Please approve it again.")
+    if finding.status != "open":
+        raise CleanupStopped("It is not on your list any more, or you marked it as needed.")
     action = ACTIONS[cleanup.action]
     region, item = finding.region, finding.resource_id
 

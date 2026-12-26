@@ -51,7 +51,7 @@ Resources:
                 Action: ec2:*
                 Resource: "*"
                 Condition:
-                  StringEquals:
+                  StringEqualsIgnoreCase:
                     aws:ResourceTag/CostGuardProtect: "true"
 
 Outputs:

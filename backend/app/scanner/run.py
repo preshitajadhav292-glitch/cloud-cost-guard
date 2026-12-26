@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from botocore.exceptions import BotoCoreError, ClientError
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,9 @@ from app.services.rupees import refresh_rate
 log = logging.getLogger(__name__)
 
 LIVE = Finding.status.in_(("open", "dismissed"))
+# The same rule, spelled out to match the database index findings_live_idx. With LIVE, the values
+# travel separately, and after about ten saves PostgreSQL can no longer tell which index is meant.
+LIVE_INDEX = text("status IN ('open', 'dismissed')")
 
 
 def _save(
@@ -60,7 +63,7 @@ def _save(
             )
             .on_conflict_do_update(
                 index_elements=["connection_id", "region", "resource_id", "rule"],
-                index_where=LIVE,
+                index_where=LIVE_INDEX,
                 set_=changing,
             )
         )

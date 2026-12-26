@@ -48,28 +48,27 @@ def name_tag(kind: str, name: str) -> list[dict]:
 
 def add_server(ec2, cloudwatch, name: str, instance_type: str, average: float, peak: float) -> None:
     server = ec2.run_instances(
-        ImageId=ec2.describe_images(Owners=["amazon"])["Images"][0]["ImageId"],
+        ImageId="ami-12345678",
         InstanceType=instance_type,
         MinCount=1,
         MaxCount=1,
         TagSpecifications=name_tag("instance", name),
     )["Instances"][0]
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    for day in range(1, 15):
-        # Four readings that have the wanted average and peak.
-        low = (average * 4 - peak) / 3
-        for hour, cpu in ((3, low), (9, low), (15, peak), (21, low)):
-            cloudwatch.put_metric_data(
-                Namespace="AWS/EC2",
-                MetricData=[
-                    {
-                        "MetricName": "CPUUtilization",
-                        "Dimensions": [{"Name": "InstanceId", "Value": server["InstanceId"]}],
-                        "Timestamp": today - timedelta(days=day) + timedelta(hours=hour),
-                        "Value": cpu,
-                    }
-                ],
-            )
+    low = (average * 4 - peak) / 3  # with three low readings and one peak, the average fits
+    cloudwatch.put_metric_data(
+        Namespace="AWS/EC2",
+        MetricData=[
+            {
+                "MetricName": "CPUUtilization",
+                "Dimensions": [{"Name": "InstanceId", "Value": server["InstanceId"]}],
+                "Timestamp": today - timedelta(days=day) + timedelta(hours=hour),
+                "Value": cpu,
+            }
+            for day in range(1, 15)
+            for hour, cpu in ((3, low), (9, low), (15, peak), (21, low))
+        ],
+    )
 
 
 def add_sample_waste(aws: dict) -> None:

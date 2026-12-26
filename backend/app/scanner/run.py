@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 
 from botocore.exceptions import BotoCoreError, ClientError
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -15,9 +15,10 @@ from app.aws.access import (
     check_role_needs_external_id,
     open_scan_session,
 )
-from app.models import AwsConnection, Finding, Scan
+from app.models import AwsConnection, Cleanup, Finding, Scan
 from app.scanner.prices import get_price
 from app.scanner.rules import CHECKS, PriceMissing, Waste
+from app.services import audit
 from app.services.rupees import refresh_rate
 
 log = logging.getLogger(__name__)
@@ -25,9 +26,22 @@ log = logging.getLogger(__name__)
 LIVE = Finding.status.in_(("open", "dismissed"))
 
 
-def _save(db: Session, connection: AwsConnection, region: str, found: list[Waste]) -> None:
+def _save(
+    db: Session, connection: AwsConnection, region: str, found: list[Waste], looked_at: datetime
+) -> None:
     """Add new waste. Waste we already know about is updated, not added again."""
+    # Cleaned up after we looked, so AWS still showed it to us as waste.
+    just_cleaned = db.scalars(
+        select(Finding.resource_id).where(
+            Finding.connection_id == connection.id,
+            Finding.region == region,
+            Finding.status == "cleaned",
+            Finding.closed_at >= looked_at,
+        )
+    ).all()
     for waste in found:
+        if waste.resource_id in just_cleaned:
+            continue
         changing = {
             "resource_name": waste.name,
             "monthly_cost_usd": waste.monthly_usd,
@@ -69,24 +83,74 @@ def _close_gone(
     )
 
 
+def _end_savings_of_restarted_servers(
+    db: Session, connection: AwsConnection, ec2, region: str
+) -> None:
+    """A server that someone started again costs money again, so its saving stops."""
+    rows = db.execute(
+        select(Cleanup, Finding)
+        .join(Finding, Finding.id == Cleanup.finding_id)
+        .where(
+            Finding.connection_id == connection.id,
+            Finding.region == region,
+            Cleanup.action == "stop_instance",
+            Cleanup.status == "succeeded",
+            Cleanup.saving_ended_at.is_(None),
+        )
+    ).all()
+    if not rows:
+        return
+    filters = [
+        # A filter, unlike a list of IDs, does not fail when one server no longer exists.
+        {"Name": "instance-id", "Values": [finding.resource_id for _, finding in rows]},
+        {"Name": "instance-state-name", "Values": ["running"]},
+    ]
+    running = {
+        server["InstanceId"]
+        for page in ec2.get_paginator("describe_instances").paginate(Filters=filters)
+        for reservation in page["Reservations"]
+        for server in reservation["Instances"]
+    }
+    for cleanup, finding in rows:
+        if finding.resource_id in running:
+            cleanup.saving_ended_at = datetime.now(UTC)
+            audit.record(
+                db,
+                connection.user_id,
+                "system",
+                "saving.ended",
+                cleanup.id,
+                account=connection.aws_account_id,
+                resource_id=finding.resource_id,
+                name=finding.resource_name,
+            )
+    db.commit()
+
+
 def _scan_region(db: Session, connection: AwsConnection, session, region: str) -> list[str]:
     ec2 = session.client("ec2", region_name=region, config=AWS_CONFIG)
     cloudwatch = session.client("cloudwatch", region_name=region, config=AWS_CONFIG)
     problems = []
     for check, rules in CHECKS:
+        looked_at = datetime.now(UTC)
         try:
             found = list(
-                check(ec2, cloudwatch, lambda item: get_price(db, region, item), datetime.now(UTC))
+                check(ec2, cloudwatch, lambda item: get_price(db, region, item), looked_at)
             )
         except (ClientError, BotoCoreError, PriceMissing) as error:
             log.warning("%s failed in %s: %s", check.__name__, region, error)
             problems.append(f"{check.__name__}: {type(error).__name__}")
             continue
-        _save(db, connection, region, found)
+        _save(db, connection, region, found, looked_at)
         for rule in rules:
             still_there = {waste.resource_id for waste in found if waste.rule == rule}
             _close_gone(db, connection, region, rule, still_there)
         db.commit()
+    try:
+        _end_savings_of_restarted_servers(db, connection, ec2, region)
+    except (ClientError, BotoCoreError) as error:
+        log.warning("Could not check stopped servers in %s: %s", region, error)
+        problems.append(f"savings: {type(error).__name__}")
     return problems
 
 
@@ -100,7 +164,7 @@ def run_scan(db: Session, scan: Scan) -> None:
     try:
         session = open_scan_session(connection)
         if connection.status != "active":
-            check_role_needs_external_id(connection)
+            check_role_needs_external_id(connection.scan_role_arn)
     except RoleProblem as problem:
         db.refresh(connection, with_for_update=True)
         if connection.status != "disconnected":
@@ -117,6 +181,15 @@ def run_scan(db: Session, scan: Scan) -> None:
         scan.finished_at = datetime.now(UTC)
         db.commit()
         return
+    if connection.status != "active":
+        audit.record(
+            db,
+            connection.user_id,
+            "user",
+            "account.connected",
+            connection.id,
+            account=connection.aws_account_id,
+        )
     connection.status = "active"
     connection.last_error = None
     db.commit()

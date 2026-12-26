@@ -23,6 +23,8 @@ class Settings(BaseSettings):
 
     # The one identity that users allow to borrow their scan role.
     scanner_principal_arn: str
+    # A different identity, for the cleanup role. Leave it empty to run without cleanup.
+    cleanup_principal_arn: str = ""
 
 
 settings = Settings()

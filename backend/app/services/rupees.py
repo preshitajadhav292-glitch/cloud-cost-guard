@@ -51,5 +51,5 @@ def format_rupees(amount: int) -> str:
     return "₹" + ",".join([*pairs, end])
 
 
-def to_rupees(usd: Decimal, rate: FxRate) -> int:
-    return round(usd * rate.usd_to_inr)
+def to_rupees(usd: Decimal | str, rate: FxRate) -> int:
+    return round(Decimal(usd) * rate.usd_to_inr)

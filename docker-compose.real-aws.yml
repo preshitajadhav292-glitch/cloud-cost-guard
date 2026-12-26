@@ -6,11 +6,15 @@ services:
     environment:
       # Goes into the role file that users download. It is a name, not a secret.
       SCANNER_PRINCIPAL_ARN: ${SCANNER_PRINCIPAL_ARN:?Fill in .env.aws first}
+      CLEANUP_PRINCIPAL_ARN: ""            # cleanup stays off for real accounts for now
 
   fake-aws:
     profiles: ["never"]                    # the pretend AWS stays off
 
-  scan-worker:                             # still the only service with AWS keys
+  cleanup-worker:
+    profiles: ["never"]                    # nothing here can change a real account
+
+  scan-worker:                             # the only service with real AWS keys
     environment:
       SCANNER_PRINCIPAL_ARN: ${SCANNER_PRINCIPAL_ARN}
       AWS_ENDPOINT_URL: !reset null        # without this address, it talks to the real AWS

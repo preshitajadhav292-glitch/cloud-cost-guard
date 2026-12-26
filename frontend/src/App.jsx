@@ -4,9 +4,11 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { getMe } from './api/client.js'
 import AccountLayout from './components/AccountLayout.jsx'
 import MemberLayout from './components/MemberLayout.jsx'
+import CleanupRole from './pages/CleanupRole.jsx'
 import Connect from './pages/Connect.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
+import History from './pages/History.jsx'
 import Landing from './pages/Landing.jsx'
 import Login from './pages/Login.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
@@ -36,6 +38,8 @@ export default function App() {
         <Route element={<MemberLayout user={user} setUser={setUser} />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/connect" element={<Connect />} />
+          <Route path="/cleanup-role/:id" element={<CleanupRole />} />
+          <Route path="/history" element={<History />} />
         </Route>
         <Route element={<AccountLayout />}>
           <Route path="/signup" element={<Signup />} />

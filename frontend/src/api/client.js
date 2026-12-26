@@ -48,6 +48,17 @@ export const scanNow = (id) => request('POST', `/connections/${id}/scans`)
 export const disconnect = (id) => request('DELETE', `/connections/${id}`)
 export const roleFileUrl = (id) => `${API_URL}/connections/${id}/template`
 
+export const cleanupFileUrl = (id) => `${API_URL}/connections/${id}/cleanup-template`
+export const switchCleanupOn = (id, details) =>
+  request('PUT', `/connections/${id}/cleanup-role`, details)
+export const switchCleanupOff = (id) => request('DELETE', `/connections/${id}/cleanup-role`)
+
+export const prepareCleanup = (findingId) => request('POST', `/findings/${findingId}/cleanup`)
+export const approveCleanup = (id) => request('POST', `/cleanups/${id}/approve`)
+export const cancelCleanup = (id) => request('POST', `/cleanups/${id}/cancel`)
+export const getHistory = (before) =>
+  request('GET', before ? `/audit-log?before=${before}` : '/audit-log')
+
 export const dismissFinding = (id) => request('POST', `/findings/${id}/dismiss`)
 export const reopenFinding = (id) => request('POST', `/findings/${id}/reopen`)
 

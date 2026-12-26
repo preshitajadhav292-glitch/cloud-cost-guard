@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Lets Cloud Cost Guard clean up waste in this AWS account, only after you approve it.
+
+Parameters:
+  ExternalId:
+    Type: String
+    Default: "{external_id}"
+    Description: Your own cleanup code from Cloud Cost Guard. Leave it as it is.
+
+Resources:
+  CleanupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CloudCostGuardCleanup
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: "{principal_arn}"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      Policies:
+        - PolicyName: ApprovedCleanup
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: CleanUp
+                Effect: Allow
+                Action:
+                  - ec2:StopInstances
+                  - ec2:DeleteVolume
+                  - ec2:ReleaseAddress
+                  - ec2:DeleteSnapshot
+                Resource: "*"
+              - Sid: CheckItIsStillUnused
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeSnapshots
+                  - ec2:DescribeImages
+                  - cloudwatch:GetMetricStatistics
+                Resource: "*"
+              - Sid: NeverTouchProtectedThings
+                Effect: Deny
+                Action: ec2:*
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/CostGuardProtect: "true"
+
+Outputs:
+  RoleArn:
+    Description: Paste this into Cloud Cost Guard.
+    Value: !GetAtt CleanupRole.Arn

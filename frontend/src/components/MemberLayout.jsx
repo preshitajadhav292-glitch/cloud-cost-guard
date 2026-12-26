@@ -1,4 +1,4 @@
-import { Link, Navigate, Outlet } from 'react-router'
+import { Link, Navigate, NavLink, Outlet } from 'react-router'
 
 import { logout } from '../api/client.js'
 import logo from '../assets/logo-line.png'
@@ -18,9 +18,13 @@ export default function MemberLayout({ user, setUser }) {
         <Link to="/dashboard">
           <img src={logo} alt="Cloud Cost Guard dashboard" width="560" height="78" />
         </Link>
-        <button type="button" className="link" onClick={leave}>
-          Log out
-        </button>
+        <nav>
+          <NavLink to="/dashboard">Waste</NavLink>
+          <NavLink to="/history">History</NavLink>
+          <button type="button" className="link" onClick={leave}>
+            Log out
+          </button>
+        </nav>
       </header>
       <Outlet context={{ user, setUser }} />
     </>

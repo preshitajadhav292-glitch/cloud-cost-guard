@@ -177,7 +177,7 @@ def test_right_price_is_picked(monkeypatch, item, expected):
     client = PretendClient(get_products={"PriceList": answer})
     monkeypatch.setattr(prices.boto3, "client", lambda *_, **__: client)
     with new_session() as db:
-        db.execute(text("TRUNCATE price_cache"))
+        db.execute(text("DELETE FROM price_cache"))
         db.commit()
         assert prices.get_price(db, MUMBAI, item) == Decimal(expected)
         client.answers = {}  # the second time it comes from our own table

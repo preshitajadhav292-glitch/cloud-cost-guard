@@ -7,8 +7,8 @@ x-backend: &backend
   image: cloud-cost-guard-backend
   environment: &backend-env
     DB_HOST: db
-    DB_USER: ${POSTGRES_USER}
-    DB_PASSWORD: ${POSTGRES_PASSWORD}
+    DB_USER: ccg_app                     # may use the tables, but not change or drop them
+    DB_PASSWORD: ${APP_DB_PASSWORD:?Add APP_DB_PASSWORD to .env, see .env.example}
     DB_NAME: ${POSTGRES_DB}
     FRONTEND_ORIGIN: http://localhost:5173
     API_DOCS: "true"
@@ -43,6 +43,10 @@ services:
 
   migrate:                                 # creates or updates the tables, then stops
     <<: *backend
+    environment:
+      <<: *backend-env
+      DB_OWNER: ${POSTGRES_USER}           # only this service gets the owner's password
+      DB_OWNER_PASSWORD: ${POSTGRES_PASSWORD}
     command: ["alembic", "upgrade", "head"]
     depends_on:
       db:

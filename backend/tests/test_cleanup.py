@@ -373,8 +373,8 @@ def test_database_refuses_cleanup_without_approval(riya):
 @pytest.mark.parametrize(
     "change", ["UPDATE audit_log SET event = 'x'", "DELETE FROM audit_log", "TRUNCATE audit_log"]
 )
-def test_history_cannot_be_changed(riya, change):
-    with new_session() as db, pytest.raises(DBAPIError, match="append-only"):
+def test_history_cannot_be_changed_even_by_the_owner(owner, change):
+    with owner.connect() as db, pytest.raises(DBAPIError, match="append-only"):
         db.execute(text(change))
 
 

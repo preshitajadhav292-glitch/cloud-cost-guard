@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, text, update
 
-from app.database import engine, new_session
+from app.database import new_session
 from app.models import AuditEntry, AwsConnection, Cleanup, EmailToken, Finding, User
 from app.scanner import queue
 from app.services import tokens
@@ -13,9 +13,9 @@ from tests.test_cleanup import PASSWORD, prepare, riya  # noqa: F401
 API = "/api/v1"
 
 
-def everything() -> str:
+def everything(owner) -> str:
     """The whole database as text, so nothing can hide in a table we forgot."""
-    with engine.connect() as connection:
+    with owner.connect() as connection:
         tables = connection.scalars(
             text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
         ).all()
@@ -26,17 +26,17 @@ def everything() -> str:
         )
 
 
-def test_account_and_data_are_deleted(riya, client, outbox):  # noqa: F811
+def test_account_and_data_are_deleted(riya, client, outbox, owner):  # noqa: F811
     prepare(riya, "old-project-data")
     client.post(f"{API}/auth/forgot-password", json={"email": "RIYA@example.com"})
-    before = everything()
+    before = everything(owner)
     assert "riya@example.com" in before.lower() and "old-project-data" in before
 
     assert riya.post(f"{API}/me/delete", json={"password": "a wrong guess"}).status_code == 403
     assert riya.get(f"{API}/me").status_code == 200
     assert riya.post(f"{API}/me/delete", json=PASSWORD).status_code == 200
 
-    after = everything()
+    after = everything(owner)
     assert "riya" not in after.lower()
     kept = {line.split(":")[0] for line in after.splitlines()}
     assert kept <= {"audit_log", "alembic_version", "fx_rates", "price_cache", "attempts"}

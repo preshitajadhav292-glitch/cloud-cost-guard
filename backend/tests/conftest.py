@@ -5,6 +5,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from psycopg import sql
+from sqlalchemy import create_engine
 
 # Tests wipe their data, so they always use their own database, never the one you develop with.
 # This has to happen before anything imports the app.
@@ -42,8 +43,8 @@ API = "/api/v1"
 def database():
     with psycopg.connect(
         host=os.environ.get("DB_HOST", "localhost"),
-        user=os.environ["DB_USER"],
-        password=os.environ["DB_PASSWORD"],
+        user=os.environ["DB_OWNER"],
+        password=os.environ["DB_OWNER_PASSWORD"],
         dbname=MAIN_DB,
         autocommit=True,
     ) as connection:
@@ -53,9 +54,17 @@ def database():
     command.upgrade(Config("alembic.ini"), "head")
 
 
+@pytest.fixture(scope="session")
+def owner(database):
+    """The login that owns the tables. The app itself uses the smaller one."""
+    return create_engine(
+        engine.url.set(username=os.environ["DB_OWNER"], password=os.environ["DB_OWNER_PASSWORD"])
+    )
+
+
 @pytest.fixture(autouse=True)
-def empty_tables():
-    with engine.begin() as connection:
+def empty_tables(owner):
+    with owner.begin() as connection:
         connection.exec_driver_sql("TRUNCATE users, attempts CASCADE")
 
 

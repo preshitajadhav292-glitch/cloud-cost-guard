@@ -37,3 +37,20 @@ With the app running, in a second terminal:
 docker compose run --rm -v ./backend:/work -w /work --user root api \
   sh -c "pip install -q -r requirements-dev.txt && ruff check . && pytest -p no:cacheprovider"
 ```
+
+## Scan a real AWS account
+
+The app needs its own AWS identity: an IAM user called `ccg-scanner` with an access key. Its only permissions are in [scanner-policy.json](backend/app/aws/scanner-policy.json): borrow scan roles, and read public AWS prices. Never use root keys.
+
+```
+cp .env.aws.example .env.aws
+```
+
+Fill in the three values in `.env.aws`, stop the pretend setup, then start the real one:
+
+```
+docker compose down
+docker compose --env-file .env --env-file .env.aws up --build
+```
+
+It has its own empty database, so sign up again and follow **Connect AWS account**. Create the `ccg-scanner` user before the role, because AWS refuses a role that names a user who does not exist.

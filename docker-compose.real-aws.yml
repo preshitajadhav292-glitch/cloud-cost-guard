@@ -1,0 +1,21 @@
+# Changes the laptop setup to scan a real AWS account. The .env.aws file switches this on.
+# It is a separate copy of the app with its own database, so pretend and real data never mix.
+
+services:
+  api:
+    environment:
+      # Goes into the role file that users download. It is a name, not a secret.
+      SCANNER_PRINCIPAL_ARN: ${SCANNER_PRINCIPAL_ARN:?Fill in .env.aws first}
+
+  fake-aws:
+    profiles: ["never"]                    # the pretend AWS stays off
+
+  scan-worker:                             # still the only service with AWS keys
+    environment:
+      SCANNER_PRINCIPAL_ARN: ${SCANNER_PRINCIPAL_ARN}
+      AWS_ENDPOINT_URL: !reset null        # without this address, it talks to the real AWS
+      AWS_ACCESS_KEY_ID: ${SCANNER_ACCESS_KEY_ID:?Fill in .env.aws first}
+      AWS_SECRET_ACCESS_KEY: ${SCANNER_SECRET_ACCESS_KEY:?Fill in .env.aws first}
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully

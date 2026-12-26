@@ -1,10 +1,12 @@
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
+import boto3
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
-from sqlalchemy import select, text, update
+from sqlalchemy import event, select, text, update
 
 from app.aws import passes
 from app.database import engine, new_session
@@ -174,7 +176,6 @@ def test_right_price_is_picked(monkeypatch, item, expected):
         product("APS3-EBS:SnapshotUsage", "0.05"),
     ]
     client = PretendClient(get_products={"PriceList": answer})
-    client.client = lambda *_, **__: client  # a session that opens this same client
     with new_session() as db:
         db.execute(text("DELETE FROM price_cache"))
         db.commit()
@@ -481,3 +482,66 @@ def test_stopping_puts_the_scan_back(aws, log_in):
     assert work_once()  # the next worker does all of it
     assert riya.get(connection).json()["last_scan"]["status"] == "succeeded"
     assert len(riya.get(f"{API}/dashboard").json()["open"]) == 5
+
+
+def test_every_region_is_looked_at(aws, log_in, monkeypatch):
+    regions = ["us-east-1", "eu-west-1", MUMBAI, "us-west-2", "ap-southeast-1", "sa-east-1"]
+    monkeypatch.setattr(run, "_regions", lambda _: regions)
+    for region in regions:
+        boto3.client("ec2", region_name=region).allocate_address(Domain="vpc")
+    riya = log_in()
+    connection = connect(riya)
+    work_once()
+    assert riya.get(connection).json()["last_scan"]["status"] == "succeeded"
+    found = riya.get(f"{API}/dashboard").json()["open"]
+    assert {finding["region"] for finding in found} == set(regions)
+    assert len(found) == 5 + len(regions)  # the sample waste, and one address in each
+
+
+def test_a_scan_that_takes_too_long_keeps_what_it_found(aws, log_in, monkeypatch):
+    regions = [MUMBAI, "us-east-1"]
+    monkeypatch.setattr(run, "_regions", lambda _: regions)
+    monkeypatch.setattr(run, "REGIONS_AT_ONCE", 1)
+    riya = log_in()
+    connection = connect(riya)
+    work_once()
+    real_save, now = run._save, [0]
+
+    def slow_save(*details):
+        real_save(*details)
+        now[0] = run.TIME_LIMIT + 1
+
+    monkeypatch.setattr(run, "_save", slow_save)
+    monkeypatch.setattr(run, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    riya.post(f"{connection}/scans")
+    work_once()
+    scan = riya.get(connection).json()["last_scan"]
+    assert scan["status"] == "partial" and scan["has_errors"]
+    with new_session() as db:
+        newest = select(Scan.region_errors).order_by(Scan.queued_at.desc()).limit(1)
+        assert db.scalar(newest) == {region: ["out of time"] for region in regions}
+    assert len(riya.get(f"{API}/dashboard").json()["open"]) == 5  # nothing is called gone
+
+
+def test_a_long_list_needs_no_more_questions_to_the_database(aws, log_in):
+    riya = log_in()
+    connect(riya)
+    work_once()
+    asked = []
+    event.listen(engine, "before_cursor_execute", lambda *details: asked.append(details[2]))
+
+    def count() -> int:
+        asked.clear()
+        assert riya.get(f"{API}/dashboard").status_code == 200
+        return len(asked)
+
+    few = count()
+    with new_session() as db:
+        connection_id = db.scalar(select(AwsConnection.id))
+        found = [
+            rules.Waste("unused_eip", f"eip-{n}", None, Decimal(1), {"public_ip": ""})
+            for n in range(50)
+        ]
+        run._save(db, db.get(AwsConnection, connection_id), MUMBAI, found, NOW)
+        db.commit()
+    assert count() == few

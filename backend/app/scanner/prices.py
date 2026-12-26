@@ -8,11 +8,9 @@ import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import boto3
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.aws.access import AWS_CONFIG, HOME_REGION
 from app.models import PriceCache
 
 MAX_AGE = timedelta(days=7)
@@ -37,18 +35,14 @@ def _question(item: str) -> tuple[dict, str]:
     return {"productFamily": "Storage Snapshot"}, "EBS:SnapshotUsage"
 
 
-def _fetch(aws: boto3.Session, region: str, item: str) -> Decimal | None:
+def _fetch(pricing, region: str, item: str) -> Decimal | None:
     filters, usage_type = _question(item)
-    pages = (
-        aws.client("pricing", region_name=HOME_REGION, config=AWS_CONFIG)
-        .get_paginator("get_products")
-        .paginate(
-            ServiceCode="AmazonEC2",
-            Filters=[
-                {"Type": "TERM_MATCH", "Field": field, "Value": value}
-                for field, value in {"regionCode": region, **filters}.items()
-            ],
-        )
+    pages = pricing.get_paginator("get_products").paginate(
+        ServiceCode="AmazonEC2",
+        Filters=[
+            {"Type": "TERM_MATCH", "Field": field, "Value": value}
+            for field, value in {"regionCode": region, **filters}.items()
+        ],
     )
     for page in pages:
         for product in map(json.loads, page["PriceList"]):
@@ -63,11 +57,11 @@ def _fetch(aws: boto3.Session, region: str, item: str) -> Decimal | None:
     return None
 
 
-def get_price(db: Session, aws: boto3.Session, region: str, item: str) -> Decimal | None:
+def get_price(db: Session, pricing, region: str, item: str) -> Decimal | None:
     cached = db.get(PriceCache, (region, item), populate_existing=True)
     if cached and cached.fetched_at > datetime.now(UTC) - MAX_AGE:
         return cached.usd
-    usd = _fetch(aws, region, item)
+    usd = _fetch(pricing, region, item)
     if usd is None:
         return None
     row = {"usd": usd, "fetched_at": datetime.now(UTC)}

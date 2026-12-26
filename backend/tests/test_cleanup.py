@@ -389,3 +389,21 @@ def test_scan_does_not_bring_back_what_was_just_cleaned(riya):
         _save(db, connection, cleaned.region, [seen], looked_at)
         db.commit()
     assert "old-project-data" not in waste(riya)
+
+
+def test_dashboard_shows_the_newest_cleanup_that_did_not_work(riya):
+    first = prepare(riya, "old-project-data")["id"]
+    with new_session() as db:
+        db.execute(update(Cleanup).values(status="failed", error="First"))
+        db.commit()
+    second = prepare(riya, "old-project-data")["id"]
+    with new_session() as db:
+        db.execute(
+            update(Cleanup).where(Cleanup.id == second).values(status="failed", error="Second")
+        )
+        db.commit()
+    assert first != second
+    findings = riya.get(f"{API}/dashboard").json()["open"]
+    shown = {f["resource_name"]: f["cleanup"] and f["cleanup"]["error"] for f in findings}
+    assert shown.pop("old-project-data") == "Second"
+    assert set(shown.values()) == {None}

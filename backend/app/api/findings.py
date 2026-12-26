@@ -68,14 +68,24 @@ def _my_findings(user: User):
     )
 
 
-def _describe(db: Db, finding: Finding, account_id: str, rate: FxRate) -> FindingOut:
-    words = CLEANUPS.get(finding.rule)
-    cleanup = db.scalar(
+def _newest_cleanups(db: Db, findings: list[Finding]) -> dict[uuid.UUID, Cleanup]:
+    """The newest cleanup of each finding, asked in one go because a list can be long."""
+    cleanups = db.scalars(
         select(Cleanup)
-        .where(Cleanup.finding_id == finding.id, Cleanup.status.in_(VISIBLE_CLEANUPS))
-        .order_by(Cleanup.created_at.desc())
-        .limit(1)
+        .distinct(Cleanup.finding_id)
+        .where(
+            Cleanup.finding_id.in_([finding.id for finding in findings]),
+            Cleanup.status.in_(VISIBLE_CLEANUPS),
+        )
+        .order_by(Cleanup.finding_id, Cleanup.created_at.desc())
     )
+    return {cleanup.finding_id: cleanup for cleanup in cleanups}
+
+
+def _describe(
+    finding: Finding, account_id: str, rate: FxRate, cleanup: Cleanup | None
+) -> FindingOut:
+    words = CLEANUPS.get(finding.rule)
     return FindingOut(
         id=finding.id,
         connection_id=finding.connection_id,
@@ -111,7 +121,11 @@ def dashboard(user: CurrentUser, db: Db) -> DashboardOut:
         .where(Finding.status.in_(("open", "dismissed")))
         .order_by(Finding.monthly_cost_usd.desc(), Finding.resource_id)
     ).all()
-    findings = [_describe(db, finding, account_id, rate) for finding, account_id in rows]
+    cleanups = _newest_cleanups(db, [finding for finding, _ in rows])
+    findings = [
+        _describe(finding, account_id, rate, cleanups.get(finding.id))
+        for finding, account_id in rows
+    ]
     open_findings = [finding for finding in findings if finding.status == "open"]
     return DashboardOut(
         # Adds up the rounded amounts, so the total always matches the list on the page.
@@ -142,7 +156,8 @@ def _set_status(
         raise HTTPException(409, "This is being cleaned up already.")
     finding.status = new
     db.commit()
-    return _describe(db, finding, account_id, latest_rate(db))
+    cleanups = _newest_cleanups(db, [finding])
+    return _describe(finding, account_id, latest_rate(db), cleanups.get(finding.id))
 
 
 @router.post("/findings/{finding_id}/dismiss")

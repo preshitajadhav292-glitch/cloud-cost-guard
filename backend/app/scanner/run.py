@@ -1,7 +1,11 @@
 """One scan of one AWS account, from borrowing the role to saving what was found."""
 
 import logging
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from threading import Lock
 
 from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import func, select, text, update
@@ -15,6 +19,7 @@ from app.aws.access import (
     check_role_needs_code,
     open_scan_session,
 )
+from app.database import new_session
 from app.models import AwsConnection, Cleanup, Finding, Scan
 from app.scanner.prices import get_price
 from app.scanner.rules import CHECKS, PriceMissing, Waste
@@ -23,6 +28,10 @@ from app.services.rupees import refresh_rate
 from app.workers import stop
 
 log = logging.getLogger(__name__)
+
+REGIONS_AT_ONCE = 4
+TIME_LIMIT = 15 * 60  # seconds. One huge account must not keep everyone else waiting.
+making_client = Lock()  # boto3 can use clients in many threads, but not create them there
 
 LIVE = Finding.status.in_(("open", "dismissed"))
 # The same rule, spelled out to match the database index findings_live_idx. With LIVE, the values
@@ -131,16 +140,46 @@ def _end_savings_of_restarted_servers(
     db.commit()
 
 
-def _scan_region(db: Session, connection: AwsConnection, session, region: str) -> list[str]:
-    ec2 = session.client("ec2", region_name=region, config=AWS_CONFIG)
-    cloudwatch = session.client("cloudwatch", region_name=region, config=AWS_CONFIG)
+class OutOfTime(Exception):
+    """This scan took too long. What it found so far is kept."""
+
+
+def _limit_time(session) -> None:
+    end = time.monotonic() + TIME_LIMIT
+
+    def check(**_) -> None:
+        if time.monotonic() > end:
+            raise OutOfTime
+
+    session.events.register("before-call", check)  # runs before every question to AWS
+
+
+def _scan_region(connection_id: uuid.UUID, session, pricing, region: str) -> list[str]:
+    """Runs in a thread of its own, so it needs its own database session."""
+    with new_session() as db:
+        connection = db.get(AwsConnection, connection_id)
+        if not connection:
+            return []  # its owner deleted their account during the scan
+        try:
+            return _look_and_save(db, connection, session, pricing, region)
+        except OutOfTime:
+            log.warning("No time left for %s", region)
+            return ["out of time"]
+
+
+def _look_and_save(
+    db: Session, connection: AwsConnection, session, pricing, region: str
+) -> list[str]:
+    with making_client:
+        ec2 = session.client("ec2", region_name=region, config=AWS_CONFIG)
+        cloudwatch = session.client("cloudwatch", region_name=region, config=AWS_CONFIG)
     problems = []
     for check, rules in CHECKS:
         stop.check()
         looked_at = datetime.now(UTC)
         try:
             found = list(
-                check(ec2, cloudwatch, lambda item: get_price(db, session, region, item), looked_at)
+                check(ec2, cloudwatch, lambda item: get_price(db, pricing, region, item), looked_at)
             )
         except (ClientError, BotoCoreError, PriceMissing) as error:
             log.warning("%s failed in %s: %s", check.__name__, region, error)
@@ -200,11 +239,22 @@ def run_scan(db: Session, scan: Scan) -> None:
     db.commit()
 
     refresh_rate(db)
-    errors = {}
-    for region in _regions(session):
-        if problems := _scan_region(db, connection, session, region):
-            errors[region] = problems
+    _limit_time(session)
+    pricing = session.client("pricing", region_name=HOME_REGION, config=AWS_CONFIG)
+    regions = _regions(session)
+    # AWS limits how fast we may ask in each region separately, so several at once is fine.
+    with ThreadPoolExecutor(REGIONS_AT_ONCE) as pool:
+        jobs = [
+            pool.submit(_scan_region, scan.connection_id, session, pricing, region)
+            for region in regions
+        ]
+        try:
+            results = [job.result() for job in jobs]
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)  # do not start the other regions
+            raise
 
+    errors = {region: problems for region, problems in zip(regions, results) if problems}
     scan.region_errors = errors
     scan.status = "partial" if errors else "succeeded"
     scan.finished_at = datetime.now(UTC)

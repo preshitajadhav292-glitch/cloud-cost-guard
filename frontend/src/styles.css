@@ -408,6 +408,10 @@ form {
   padding-block: 0.6rem;
 }
 
+.ask .field {
+  max-width: 24rem;
+}
+
 .ask dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));

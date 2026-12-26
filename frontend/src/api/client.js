@@ -54,7 +54,8 @@ export const switchCleanupOn = (id, details) =>
 export const switchCleanupOff = (id) => request('DELETE', `/connections/${id}/cleanup-role`)
 
 export const prepareCleanup = (findingId) => request('POST', `/findings/${findingId}/cleanup`)
-export const approveCleanup = (id) => request('POST', `/cleanups/${id}/approve`)
+export const approveCleanup = (id, details) =>
+  request('POST', `/cleanups/${id}/approve`, details)
 export const cancelCleanup = (id) => request('POST', `/cleanups/${id}/cancel`)
 export const getHistory = (before) =>
   request('GET', before ? `/audit-log?before=${before}` : '/audit-log')

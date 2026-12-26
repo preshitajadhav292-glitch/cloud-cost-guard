@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,8 @@ from app.config import settings
 from app.database import Db
 from app.models import AuditEntry, AwsConnection, Cleanup, Finding, User
 from app.services import audit
+from app.services.attempts import check_attempts, clear_attempts
+from app.services.passwords import password_matches
 from app.services.rupees import latest_rate, to_rupees
 
 router = APIRouter()
@@ -37,6 +39,10 @@ class CleanupOut(BaseModel):
     aws_account_id: str
     rupees_per_month: int
     is_upper_bound: bool
+
+
+class ApproveIn(BaseModel):
+    password: Annotated[str, Field(max_length=128)] = ""
 
 
 class HistoryEntry(BaseModel):
@@ -126,14 +132,34 @@ def prepare_cleanup(finding_id: uuid.UUID, user: CurrentUser, db: Db) -> Cleanup
     return _describe(db, cleanup)
 
 
+def _confirm_password(db: Session, user: User, password: str) -> None:
+    """Someone at a computer that was left logged in must not be able to delete things for good."""
+    if not password:
+        raise HTTPException(403, "Type your password to approve this.")
+    key = f"approve:{user.id}"
+    check_attempts(db, key, limit=5)
+    if not password_matches(password, user.password_hash):
+        raise HTTPException(403, "Wrong password. Nothing was changed.")
+    clear_attempts(db, key)
+
+
 @router.post("/cleanups/{cleanup_id}/approve", status_code=202)
-def approve(cleanup: MyCleanup, user: CurrentUser, db: Db) -> CleanupOut:
+def approve(
+    cleanup: MyCleanup, user: CurrentUser, db: Db, body: ApproveIn | None = None
+) -> CleanupOut:
+    finding = db.get(Finding, cleanup.finding_id)
+    if not CLEANUPS[finding.rule].can_undo:
+        _confirm_password(db, user, body.password if body else "")
+        db.refresh(cleanup, with_for_update=True)  # counting the attempt let go of the lock
+        db.refresh(finding)
     if cleanup.status != "awaiting_approval":
         raise HTTPException(409, "This request is not waiting for approval any more.")
     if cleanup.expires_at < datetime.now(UTC):
         cleanup.status = "expired"
         db.commit()
         raise HTTPException(409, "This request is more than 15 minutes old. Please start again.")
+    if finding.status != "open":
+        raise HTTPException(409, "This is not on your list any more, or you marked it as needed.")
     cleanup.status = "approved"
     cleanup.approved_at = datetime.now(UTC)
     _record(db, cleanup, user, "cleanup.approved")
